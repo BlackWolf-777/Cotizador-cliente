@@ -29,7 +29,7 @@ export async function POST(req) {
         const [{ j }] = await q('SELECT liq.cotizar_json($1, $2::date, $3) AS j', [o.contenedor, fecha, o.bl]);
         const activa = await q(
           `SELECT id, version, estado, total, factura_numero FROM liq.liquidacion
-           WHERE contenedor = $1 AND bl = $2 AND estado IN ('EMITIDA','FACTURADA')`, [o.contenedor, j.servicio.bl]);
+           WHERE contenedor = $1 AND bl = $2 AND estado IN ('EMITIDA','EN_REVISION','OBSERVADA','FACTURADA')`, [o.contenedor, j.servicio.bl]);
         out.push({ contenedor: o.contenedor, entrada: o.entrada, ok: true, lineas, json: j, activa: activa[0] || null });
       } catch (e) {
         const valido = await q('SELECT core.iso6346_valido($1) v', [o.contenedor]);

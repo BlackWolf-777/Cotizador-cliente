@@ -22,10 +22,12 @@ export function middleware(req) {
   const api = pathname.startsWith('/api/');
 
   if (process.env.DEMO_MODE === '1' && api && req.method !== 'GET') {
-    if (pathname.startsWith('/api/importar')) {
-      return NextResponse.json({ error: 'En la demo pública la carga de archivos está desactivada.' }, { status: 403 });
+    if (pathname.startsWith('/api/importar') || pathname.startsWith('/api/codigos')) {
+      return NextResponse.json({ error: 'En la demo pública esta carga está desactivada para proteger los datos de ejemplo.' }, { status: 403 });
     }
-    if (Number(req.headers.get('content-length') || 0) > LIMITE_BYTES) {
+    // La ficha de acuerdo viaja como Excel: se permite un poco más de tamaño (solo se revisa; en la demo no se guarda)
+    const limite = pathname.startsWith('/api/fichas') ? 400 * 1024 : LIMITE_BYTES;
+    if (Number(req.headers.get('content-length') || 0) > limite) {
       return NextResponse.json({ error: 'Solicitud demasiado grande' }, { status: 413 });
     }
     const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'desconocida';
@@ -35,6 +37,8 @@ export function middleware(req) {
   const clave = process.env.APP_CLAVE;
   if (!clave) return NextResponse.next();
   if (pathname.startsWith('/acceso') || pathname.startsWith('/api/acceso') || pathname.startsWith('/api/demo/') || pathname.startsWith('/_next')) return NextResponse.next();
+  // La API de integración (sistema a sistema) usa su propia llave: x-api-key
+  if (pathname.startsWith('/api/v1/')) return NextResponse.next();
   if (req.cookies.get('acceso')?.value === clave) return NextResponse.next();
   if (api) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   return NextResponse.redirect(new URL('/acceso', req.url));

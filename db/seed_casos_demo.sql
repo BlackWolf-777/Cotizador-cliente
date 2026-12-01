@@ -23,5 +23,19 @@ BEGIN
   PERFORM liq.marcar_facturada(v_id, 'F001-001250', 'Facturación');
   PERFORM cs.emitir_deposito(k.bl, k.fecha_salida, '{}'::jsonb, 'Ana Torres', 'REAL', false)
   FROM cs.carga k WHERE k.modalidad = 'DEPOSITO_SIMPLE' AND k.fecha_salida IS NOT NULL LIMIT 1;
+
+  -- Circuito con facturación: una factura cancelada, una liquidación en revisión y otra observada
+  PERFORM liq.pagar_factura((SELECT min(id) FROM liq.factura), current_date - 2, 'Facturación');
+  n := 0;
+  FOR r IN SELECT c.contenedor, c.bk, c.fecha_ingreso_balanza FROM dt.contenedor c
+           WHERE c.fecha_ingreso_balanza BETWEEN current_date - 12 AND current_date - 6 AND c.agencia_aduana <> 'ADUANAS DEL SUR S.A.C.'
+             AND NOT EXISTS (SELECT 1 FROM liq.liquidacion l WHERE l.contenedor = c.contenedor)
+           ORDER BY c.fecha_ingreso_balanza LIMIT 2
+  LOOP
+    n := n + 1;
+    SELECT liquidacion_id INTO v_id FROM liq.emitir(r.contenedor, r.fecha_ingreso_balanza + 5, r.bk, '{}'::jsonb, 'Ana Torres', 'REAL');
+    IF n = 1 THEN PERFORM liq.tomar(ARRAY[v_id], 'Facturación');
+    ELSE PERFORM liq.observar(v_id, 'Ejemplo: confirmar la fecha de retiro con el cliente', 'Facturación'); END IF;
+  END LOOP;
 END $$;
 COMMIT;

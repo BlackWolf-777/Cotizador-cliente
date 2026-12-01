@@ -1,6 +1,6 @@
 # Cotizador de Depósito Temporal
 
-Soy ejecutivo de servicios logísticos en un depósito temporal del Callao. Este repositorio es la primera fase de un proyecto que empecé para resolver un problema de mi día a día: **cobrar bien, y a tiempo, cada contenedor que sale del depósito.**
+Soy ejecutivo de servicios logísticos en un depósito temporal del Callao. Este repositorio reúne lo que construí para resolver un problema de mi día a día: **cobrar bien, y a tiempo, cada contenedor que sale del depósito.** La primera fase calcula qué se cobra; la segunda lleva ese cálculo hasta la factura.
 
 **Demo (sin clave, datos ficticios):** https://cotizador-deposito-demo.vercel.app
 
@@ -32,13 +32,28 @@ La carga suelta tenía su propio Excel, sin fórmulas, que se copiaba mes a mes 
 
 No publico montos porque son de la empresa. Lo que sí puedo decir es que el valor no estuvo en cotizar unos minutos más rápido, sino en **cobrar correctamente y a tiempo** lo que antes se perdía o llegaba tarde.
 
+## Fase 2: de la liquidación a la factura
+
+Cobrar bien no termina en la liquidación: termina cuando la factura sale, y sale correcta. En esta fase conecté el cotizador con facturación.
+
+- **Un circuito con dueños claros.** El ejecutivo liquida; facturación revisa, observa si algo no cuadra (la liquidación vuelve con el motivo) y emite. Cada paso queda en una línea de tiempo: quién, cuándo y por qué. Quien liquida no factura.
+- **La factura sale del mismo dato.** Facturación ve una prefactura con el formato de la factura electrónica y, al emitirla, el sistema arma el XML en el estándar que pide SUNAT (UBL 2.1). En producción, la firma digital y el envío los hace el sistema de la empresa; aquí el envío es simulado.
+- **Un solo formato para todos los acuerdos.** Una ficha en Excel que cualquiera puede llenar. Al subirla, el sistema la revisa fila por fila, avisa qué está mal y crea el tarifario. Una nueva vigencia cierra la anterior; nada se sobrescribe.
+- **Reportes para todos.** Lo enviado a facturar contra lo facturado, la diferencia, lo pendiente y cuánto demora cada paso (del retiro a la liquidación, de la liquidación a la factura). Todo se descarga en Excel.
+- **Pensado para integrarse, no para reemplazar.** La empresa está construyendo su propio sistema de operaciones. En lugar de competir con él, el cotizador ofrece su motor como un servicio: el otro sistema envía un BL y recibe los servicios ya calculados por reglas, con su código de facturación y la evidencia de por qué se cobra cada uno.
+
+| | |
+|---|---|
+| ![Bandeja de facturación](docs/img/08_facturacion.png) | ![Factura electrónica](docs/img/09_factura.png) |
+| ![Reportes](docs/img/10_reportes.png) | ![Ficha de acuerdo comercial](docs/img/11_ficha_acuerdo.png) |
+
 ## Cómo se usa
 
 1. Pego uno o varios BL o contenedores. Puede ser la tabla de un correo tal cual.
 2. El sistema busca cada contenedor en la data del depósito. Si no lo encuentra, o le falta información, **no inventa nada**: dice qué falta.
 3. Identifica el acuerdo comercial que corresponde. Puede ser con el cliente o con su agencia de aduana. En el segundo caso, el tarifario es el de la agencia pero se factura a cada cliente.
 4. Arma la liquidación. Quito o agrego conceptos opcionales (transporte, pernocte, stand by…) y la emito.
-5. Facturación recibe la liquidación como un paquete JSON, con rubros, tarifas e IGV.
+5. Facturación la revisa, la observa si algo no cuadra o emite la factura (con su XML). El ejecutivo ve el estado en todo momento.
 
 Para la carga suelta hay un registro de stock por BL. Ahí quedan sus salidas (retiro, destrucción o adjudicación SUNAT), la liquidación mensual por periodos y la carga terrestre en depósito simple.
 
@@ -46,7 +61,7 @@ Para la carga suelta hay un registro de stock por BL. Ahí quedan sus salidas (r
 |---|---|
 | ![Inicio](docs/img/01_inicio.png) | ![Carga suelta](docs/img/03_carga_suelta.png) |
 | ![Liquidación mensual](docs/img/04_liquidacion_mensual.png) | ![Historial](docs/img/05_historial.png) |
-| ![JSON para facturación](docs/img/06_liquidacion_json.png) | ![Tarifario](docs/img/07_tarifario.png) |
+| ![Seguimiento de una liquidación](docs/img/06_liquidacion.png) | ![Tarifario](docs/img/07_tarifario.png) |
 
 ## Decisiones que tomé en el camino
 
@@ -56,15 +71,18 @@ Para la carga suelta hay un registro de stock por BL. Ahí quedan sus salidas (r
 - **Respeté reglas comerciales aunque no me parecieran lógicas.** El almacenaje de carga suelta reinicia sus periodos cada mes. No es lo más intuitivo, pero es lo pactado. El sistema replica el acuerdo, no lo reinterpreta.
 - **La validación se hizo con datos reales.** Antes de confiar en un cálculo, lo comparé con liquidaciones que ya se habían facturado.
 - **Lo construí en paralelo a la operación,** sin pedir accesos a los sistemas de la empresa. Así se podía probar sin riesgo y luego entregarlo a TI.
+- **Cada cargo dice por qué se cobra.** Una cuadrilla aparece porque está en el control de movilizaciones; un SINI, porque el puerto lo facturó. Si alguien pregunta, la respuesta ya está en la liquidación.
+- **Complementar antes que reemplazar.** Cuando vi el sistema de operaciones que se está construyendo, la mejor contribución no era otra pantalla, sino dejar el cálculo listo para que ese sistema lo use.
 
 ## Estado del proyecto
 
 | Fase | Alcance | Responsable | Estado |
 |---|---|---|---|
 | **1. Diseño y piloto funcional** | Levantamiento del proceso, reglas de cobro, motor de cotización, carga de las tres datas, liquidaciones versionadas con JSON para facturación, carga suelta, acuerdos con cliente y con agencia. Piloto en paralelo a la operación. | Hernán Reyes | Completada |
-| **2. Adaptación e integración corporativa** | Infraestructura de la empresa, conexión directa a los sistemas de origen, inicio de sesión corporativo con roles e integración con facturación. | Área de TI | Transferida a TI |
+| **2. De la liquidación a la factura** | Circuito con facturación (revisión, observaciones, emisión con XML), perfiles, bitácora, reportes, ficha estándar de acuerdos e integración con el sistema de operaciones. | Hernán Reyes | En curso |
+| **3. Puesta en producción** | Infraestructura de la empresa, conexión directa a los sistemas de origen, inicio de sesión corporativo y envío de comprobantes a SUNAT. | Área de TI | Pendiente |
 
-Este repositorio es la **Fase 1**: lo que entregué a TI como base para la Fase 2.
+Este repositorio muestra las **fases 1 y 2** con datos ficticios.
 
 ## Cómo lo construí
 
@@ -96,7 +114,9 @@ flowchart LR
   DB --> M[Motor de cotización<br/>funciones SQL]
   M --> W[Web<br/>ajustes del ejecutivo]
   W --> E[Liquidación emitida<br/>versión + huella]
-  E --> F[Facturación<br/>JSON]
+  E --> F[Facturación<br/>revisión y emisión]
+  F --> X[Factura electrónica<br/>XML UBL 2.1]
+  M --> API[API de integración<br/>otros sistemas]
 ```
 
 - **Base de datos:** PostgreSQL. Toda la lógica de cobro está en funciones SQL, así que el mismo cálculo sirve para la web, para un reporte o para una integración, y TI la puede auditar en un solo lugar.
@@ -113,6 +133,9 @@ Para que nadie pueda dañarla:
 - **La aplicación se conecta con un usuario que no puede modificar la estructura de la base** ni las tarifas.
 - **Hay topes de registros por día.**
 - **El navegador recibe cabeceras de seguridad** (por ejemplo, contra que la página se incruste en otro sitio).
+- **La ficha de acuerdo se revisa completa, pero no se guarda,** y los códigos de facturación son de solo lectura: los tarifarios de ejemplo no cambian.
+
+Para probar el circuito completo, cambia el perfil en la barra lateral: como **Ejecutivo** cotizas y emites; como **Facturación** revisas, observas y emites la factura con su XML; como **Consulta** ves los reportes.
 
 ### Ejecutarlo en tu equipo
 

@@ -13,7 +13,8 @@ DO $$
 DECLARE t record;
 BEGIN
   FOR t IN SELECT * FROM (VALUES ('liq','liquidacion',3000), ('liq','liquidacion_linea',60000), ('cs','carga',600),
-                                 ('cs','evento',5000), ('ops','importacion',100), ('ops','importacion_fila',20000)) v(esq, tab, tope)
+                                 ('cs','evento',5000), ('ops','importacion',100), ('ops','importacion_fila',20000),
+                                 ('liq','factura',1000), ('liq','factura_liquidacion',3000), ('liq','evento',30000)) v(esq, tab, tope)
   LOOP
     EXECUTE format('CREATE TRIGGER tope_demo BEFORE INSERT ON %I.%I FOR EACH ROW EXECUTE FUNCTION core.tope_demo(%s)', t.esq, t.tab, t.tope);
   END LOOP;
@@ -24,6 +25,14 @@ ALTER TABLE cs.carga ADD CONSTRAINT demo_textos CHECK (length(bl) <= 40 AND coal
   AND coalesce(length(ubicacion),0) <= 60 AND coalesce(length(observacion),0) <= 300 AND coalesce(length(detalle_salida),0) <= 300);
 ALTER TABLE liq.liquidacion ADD CONSTRAINT demo_textos CHECK (coalesce(length(emitido_por),0) <= 80 AND coalesce(length(factura_numero),0) <= 30
   AND coalesce(length(anulado_motivo),0) <= 300);
+
+ALTER TABLE liq.factura ADD CONSTRAINT demo_textos CHECK (length(numero) <= 30 AND coalesce(length(observacion),0) <= 300
+  AND coalesce(length(anulado_motivo),0) <= 300 AND coalesce(length(registrado_por),0) <= 80);
+ALTER TABLE liq.evento ADD CONSTRAINT demo_textos CHECK (coalesce(length(comentario),0) <= 400 AND coalesce(length(usuario),0) <= 80);
+
+-- La revisión de una ficha de acuerdo ejecuta la carga y la deshace (prueba real): corre con los permisos del dueño.
+-- En la demo la app no permite confirmar la carga, así que los tarifarios no cambian.
+ALTER FUNCTION tarifas.cargar_ficha(jsonb, text, text) SECURITY DEFINER;
 
 -- 3) Usuario de la aplicación sin permisos sobre la estructura (no puede borrar ni alterar tablas)
 DO $$

@@ -1,4 +1,5 @@
 import { q } from '@/lib/db';
+import Link from 'next/link';
 import { usd, fecha } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,8 @@ export default async function Tarifario() {
   const per = await q(`SELECT * FROM tarifas.cs_periodo ORDER BY tarifario_id, periodo`);
   return (
     <>
-      <h1>Tarifario</h1>
+      <div className="blhead"><h1>Tarifario</h1><div className="row"><Link className="btn" href="/tarifario/codigos">Códigos de facturación</Link>
+        <Link className="btn p" href="/tarifario/ficha">Cargar ficha de acuerdo</Link></div></div>
       <p className="sub">Reglas que usa el cotizador. Las marcadas en naranja tienen un dato pendiente de confirmar con comercial.</p>
       {tars.map((t) => {
         const rs = reglas.filter((r) => r.tarifario_id === t.id);
@@ -25,7 +27,10 @@ export default async function Tarifario() {
           <div className="card" key={t.id}>
             <div className="blhead"><h2 style={{ margin: 0 }}>{t.razon_social}{t.tipo_parte === 'AGENCIA' ? ' (agencia de aduana)' : ''} · {t.nombre}</h2>
               <span className="muted">Vigente desde {fecha(t.vigente_desde)}{t.vigente_hasta ? ' hasta ' + fecha(t.vigente_hasta) : ''} · {t.dias_libres} días libres</span></div>
-            <p className="muted" style={{ marginTop: 0 }}>Código {t.codigo} · RUC {t.ruc ?? 'pendiente'}{t.documento ? ' · ' + t.documento : ''}</p>
+            <p className="muted" style={{ marginTop: 0 }}>Código {t.codigo} · RUC {t.ruc ?? 'pendiente'}{t.documento ? ' · ' + t.documento : ''}
+              {t.cargado_por ? ' · cargado por ' + t.cargado_por : ''}{t.archivo ? ' desde ' + t.archivo : ''}
+              {' · '}<a href={`/api/tarifario/${t.id}/ficha`}>Descargar ficha</a></p>
+            {t.notas && <p className="muted" style={{ marginTop: -6, fontSize: 12 }}>{t.notas}</p>}
             {t.operacion === 'CARGA_SUELTA' && <div className="tw" style={{ marginBottom: 12 }}>
               <b>Almacenaje mensual de carga en almacén</b> <span className="muted">(los periodos se reinician cada mes; umbral {Number(t.umbral_kg).toLocaleString('es-PE')} kg)</span>
               <table style={{ marginTop: 6 }}><thead><tr><th>Rubro</th><th>Periodo</th><th>Días del mes cobrados</th><th className="n">Menos de 1 TN (por día)</th><th className="n">1 TN o más (por día y TN)</th></tr></thead>

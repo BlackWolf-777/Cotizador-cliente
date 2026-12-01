@@ -140,3 +140,27 @@ BEGIN
 END $$;
 
 COMMIT;
+
+-- Códigos de facturación (ficticios): cada rubro ligado al código de material con que se factura.
+-- Algunos quedan sin código a propósito, para mostrar el aviso en la prefactura.
+INSERT INTO tarifas.codigo_facturacion (rubro, puerto, descripcion, categoria, subtipo)
+SELECT DISTINCT ON (r.codigo_rubro) r.codigo_rubro, 'TODOS', r.concepto,
+  CASE WHEN r.concepto ILIKE 'TRANSPORTE%' OR r.concepto ILIKE 'PERNOCTE%' THEN 'TRANSPORTE'
+       WHEN r.disparador = 'ALMACENAJE' THEN 'ALMACENAJE'
+       WHEN r.disparador IN ('CUADRILLA','MONTACARGA','MANIPULEO','CS_MONTACARGA','CS_CUADRILLA') THEN 'RECURSOS'
+       WHEN r.disparador = 'SINI' THEN 'PUERTO'
+       WHEN r.concepto ILIKE 'GASTOS ADMIN%' THEN 'ADMINISTRATIVO'
+       ELSE 'DT' END,
+  CASE WHEN r.concepto ILIKE 'TRANSPORTE%' THEN 'DRY' END
+FROM tarifas.regla r WHERE r.codigo_rubro IS NOT NULL
+ORDER BY r.codigo_rubro, r.id
+ON CONFLICT DO NOTHING;
+INSERT INTO tarifas.codigo_facturacion (rubro, puerto, codigo_material, descripcion, categoria) VALUES
+  (101, 'APM',   '900101', 'DERECHO DESCARGA APM', 'DT'),
+  (101, 'DPW',   '900102', 'DERECHO DESCARGA DPW', 'DT'),
+  (102, 'TODOS', '900110', 'SERVICIO DE TERMINAL', 'DT'),
+  (104, 'DPW',   '900121', 'CONTENED ALTO CUBICAJE(HC) DPW', 'DT'),
+  (105, 'TODOS', '900130', 'VERIFICACION DE DATOS', 'DT'),
+  (115, 'TODOS', '900300', 'ALMACENAJE CONTENEDOR', 'ALMACENAJE'),
+  (120, 'TODOS', '900200', 'TRANSPORTE DE CONTENEDOR', 'TRANSPORTE')
+ON CONFLICT (rubro, puerto) DO UPDATE SET codigo_material = EXCLUDED.codigo_material, descripcion = EXCLUDED.descripcion;

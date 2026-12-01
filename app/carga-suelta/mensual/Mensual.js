@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { avisoActiva } from '@/lib/aviso';
 import { usd, fecha } from '@/lib/format';
 import LineasEditor, { AJUSTES_VACIOS, calcular, limpiar } from '@/components/LineasEditor';
 
@@ -9,7 +11,8 @@ const mesActual = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Amer
 const nombreMes = (m) => new Date(m + '-15').toLocaleDateString('es-PE', { month: 'long', year: 'numeric' });
 
 export default function Mensual() {
-  const [mes, setMes] = useState(mesActual());
+  const sp = useSearchParams();
+  const [mes, setMes] = useState(/^\d{4}-\d{2}$/.test(sp.get('mes') || '') ? sp.get('mes') : mesActual());
   const [d, setD] = useState(null);
   const [aj, setAj] = useState(AJUSTES_VACIOS);
   const [usuario, setUsuario] = useState('');
@@ -33,7 +36,7 @@ export default function Mensual() {
   const excluidos = new Set(aj.excluir);
   const blQuitado = (bl) => d.lineas.some((l) => l.bl === bl && excluidos.has(l.item));
   const t = d && !d.error ? calcular(d.lineas, aj).t : null;
-  const facturada = d?.activa?.estado === 'FACTURADA';
+  const facturada = ['FACTURADA', 'EN_REVISION'].includes(d?.activa?.estado);
 
   return (
     <>
@@ -55,8 +58,7 @@ export default function Mensual() {
           </div>
           {j.alertas.map((a, i) => <div key={i} className={`alert ${a.nivel}`}>{a.mensaje}</div>)}
           {d.activa && <div className={`alert ${facturada ? 'alto' : 'medio'}`}>
-            {facturada ? `Este mes ya fue facturado (factura ${d.activa.factura_numero}). Para volver a liquidar, anula primero la liquidación.`
-              : `Ya existe la liquidación LQ-${String(d.activa.id).padStart(6, '0')} v${d.activa.version} de este mes (${usd(d.activa.total)}). Si emites, la reemplaza.`}
+            {avisoActiva(d.activa)}
             {' '}<Link href={`/liquidacion/${d.activa.id}`}>Ver</Link></div>}
 
           <div className="tw"><table>

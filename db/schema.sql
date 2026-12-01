@@ -8,7 +8,6 @@
 --   cs       carga suelta: stock por BL, liquidación mensual y depósito simple
 -- Toda la lógica de cobro vive en funciones SQL; la web solo muestra y edita.
 -- =====================================================================
---
 -- PostgreSQL database dump
 --
 
@@ -674,6 +673,8 @@ CREATE TABLE tarifas.tarifario (
     notas text,
     creado_en timestamp with time zone DEFAULT now() NOT NULL,
     umbral_kg numeric(12,2),
+    cargado_por text,
+    archivo text,
     CONSTRAINT tarifario_check CHECK (((vigente_hasta IS NULL) OR (vigente_hasta >= vigente_desde))),
     CONSTRAINT tarifario_operacion_check CHECK ((operacion = ANY (ARRAY['IMPO_FCL'::text, 'EXPO_FCL'::text, 'CARGA_SUELTA'::text])))
 );
@@ -764,8 +765,8 @@ CREATE TABLE dt.contenedor (
     balancero character varying,
     guia_ingreso bigint,
     nro_mercaderia smallint,
-    CONSTRAINT contenedor_operador_portuario_check CHECK (((operador_portuario)::text = ANY ((ARRAY['APM'::character varying, 'DPW'::character varying])::text[]))),
-    CONSTRAINT contenedor_tipo_servicio_check CHECK (((tipo_servicio)::text = ANY ((ARRAY['IMPO'::character varying, 'EXPO'::character varying])::text[])))
+    CONSTRAINT contenedor_operador_portuario_check CHECK (((operador_portuario)::text = ANY (ARRAY[('APM'::character varying)::text, ('DPW'::character varying)::text]))),
+    CONSTRAINT contenedor_tipo_servicio_check CHECK (((tipo_servicio)::text = ANY (ARRAY[('IMPO'::character varying)::text, ('EXPO'::character varying)::text])))
 );
 
 
@@ -804,12 +805,40 @@ $$;
 CREATE FUNCTION liq.anular(p_id bigint, p_motivo text, p_usuario text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql
     AS $$
+DECLARE v_est text;
 BEGIN
   IF coalesce(trim(p_motivo), '') = '' THEN RAISE EXCEPTION 'Indique el motivo de la anulación'; END IF;
+  SELECT estado INTO v_est FROM liq.liquidacion WHERE id = p_id;
+  IF v_est = 'FACTURADA' THEN RAISE EXCEPTION 'Ya está facturada: facturación debe anular la factura con nota de crédito'; END IF;
+  PERFORM liq.ctx(p_usuario, NULL, trim(p_motivo));
   UPDATE liq.liquidacion SET estado = 'ANULADA',
          anulado_motivo = trim(p_motivo) || coalesce(' (' || p_usuario || ')', ''), anulado_en = now()
-  WHERE id = p_id AND estado IN ('EMITIDA','FACTURADA');
+  WHERE id = p_id AND estado IN ('EMITIDA','EN_REVISION','OBSERVADA');
   IF NOT FOUND THEN RAISE EXCEPTION 'La liquidación % no está activa', p_id; END IF;
+END $$;
+
+
+--
+-- Name: anular_factura(bigint, text, text, text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.anular_factura(p_factura bigint, p_motivo text, p_nota_credito text DEFAULT NULL::text, p_usuario text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE f liq.factura; v_nc text := upper(nullif(trim(p_nota_credito), ''));
+BEGIN
+  IF coalesce(trim(p_motivo), '') = '' THEN RAISE EXCEPTION 'Indica el motivo de la anulación'; END IF;
+  SELECT * INTO f FROM liq.factura WHERE id = p_factura AND tipo = 'FACTURA' FOR UPDATE;
+  IF f.id IS NULL OR f.estado = 'ANULADA' THEN RAISE EXCEPTION 'La factura no existe o ya está anulada'; END IF;
+  UPDATE liq.factura SET estado = 'ANULADA', anulado_motivo = trim(p_motivo) WHERE id = f.id;
+  IF v_nc IS NOT NULL THEN
+    INSERT INTO liq.factura (tipo, numero, referencia_id, cliente_ruc, cliente_razon, fecha_emision, neto, igv, total, observacion, registrado_por)
+    VALUES ('NOTA_CREDITO', v_nc, f.id, f.cliente_ruc, f.cliente_razon, current_date, f.neto, f.igv, f.total, trim(p_motivo), p_usuario);
+  END IF;
+  PERFORM liq.ctx(p_usuario, 'FACTURACION', 'Factura ' || f.numero || ' anulada' || coalesce(' con NC ' || v_nc, '') || ': ' || trim(p_motivo));
+  UPDATE liq.liquidacion SET estado = 'ANULADA', anulado_en = now(),
+         anulado_motivo = 'Factura ' || f.numero || ' anulada' || coalesce(' con NC ' || v_nc, '') || ': ' || trim(p_motivo)
+  WHERE factura_id = f.id AND estado = 'FACTURADA';
 END $$;
 
 
@@ -1125,6 +1154,19 @@ END $$;
 
 
 --
+-- Name: ctx(text, text, text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.ctx(p_usuario text, p_perfil text DEFAULT NULL::text, p_comentario text DEFAULT NULL::text) RETURNS void
+    LANGUAGE sql
+    AS $$
+  SELECT set_config('app.usuario', coalesce(p_usuario, ''), true),
+         set_config('app.perfil', coalesce(p_perfil, ''), true),
+         set_config('app.comentario', coalesce(p_comentario, ''), true), NULL::void
+$$;
+
+
+--
 -- Name: emitir(text, date, text, jsonb, text, text); Type: FUNCTION; Schema: liq; Owner: -
 --
 
@@ -1147,8 +1189,11 @@ BEGIN
 
   SELECT * INTO v_prev FROM liq.liquidacion l
   WHERE l.bl = v_json#>>'{servicio,bl}' AND l.contenedor = v_json#>>'{servicio,contenedor}'
-    AND l.estado IN ('EMITIDA','FACTURADA')
+    AND l.estado IN ('EMITIDA','EN_REVISION','OBSERVADA','FACTURADA')
   FOR UPDATE;
+  IF v_prev.estado = 'EN_REVISION' THEN
+    RAISE EXCEPTION 'Facturación está revisando LQ-%. Pide que la observe para poder corregirla.', lpad(v_prev.id::text, 6, '0');
+  END IF;
   IF v_prev.estado = 'FACTURADA' THEN
     RAISE EXCEPTION 'El contenedor % del BL % ya fue facturado (factura %). Anule primero si corresponde.',
       v_prev.contenedor, v_prev.bl, v_prev.factura_numero;
@@ -1208,7 +1253,10 @@ DECLARE
 BEGIN
   IF jsonb_array_length(v_json->'lineas') = 0 THEN RAISE EXCEPTION 'La liquidación no tiene líneas'; END IF;
   SELECT * INTO v_prev FROM liq.liquidacion l
-  WHERE l.bl = v_bl AND l.contenedor = v_cnt AND l.estado IN ('EMITIDA','FACTURADA') FOR UPDATE;
+  WHERE l.bl = v_bl AND l.contenedor = v_cnt AND l.estado IN ('EMITIDA','EN_REVISION','OBSERVADA','FACTURADA') FOR UPDATE;
+  IF v_prev.estado = 'EN_REVISION' THEN
+    RAISE EXCEPTION 'Facturación está revisando LQ-%. Pide que la observe para poder corregirla.', lpad(v_prev.id::text, 6, '0');
+  END IF;
   IF v_prev.estado = 'FACTURADA' THEN
     RAISE EXCEPTION '% ya fue facturado (factura %). Anule primero si corresponde.', v_bl, v_prev.factura_numero;
   END IF;
@@ -1244,12 +1292,158 @@ END $$;
 CREATE FUNCTION liq.marcar_facturada(p_id bigint, p_factura text, p_usuario text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql
     AS $$
+BEGIN PERFORM liq.registrar_factura(ARRAY[p_id], p_factura, current_date, NULL, p_usuario); END $$;
+
+
+--
+-- Name: observar(bigint, text, text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.observar(p_id bigint, p_motivo text, p_usuario text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
 BEGIN
-  IF coalesce(trim(p_factura), '') = '' THEN RAISE EXCEPTION 'Indique el número de factura'; END IF;
-  UPDATE liq.liquidacion SET estado = 'FACTURADA', factura_numero = upper(trim(p_factura)),
+  IF coalesce(trim(p_motivo), '') = '' THEN RAISE EXCEPTION 'Indica qué hay que corregir'; END IF;
+  PERFORM liq.ctx(p_usuario, 'FACTURACION', trim(p_motivo));
+  UPDATE liq.liquidacion SET estado = 'OBSERVADA', observado_motivo = trim(p_motivo)
+  WHERE id = p_id AND estado IN ('EMITIDA','EN_REVISION');
+  IF NOT FOUND THEN RAISE EXCEPTION 'Solo se observa una liquidación pendiente o en revisión'; END IF;
+END $$;
+
+
+--
+-- Name: pagar_factura(bigint, date, text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.pagar_factura(p_factura bigint, p_fecha date DEFAULT CURRENT_DATE, p_usuario text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  UPDATE liq.factura SET estado = 'PAGADA', pagado_en = coalesce(p_fecha, current_date) WHERE id = p_factura AND estado = 'EMITIDA';
+  IF NOT FOUND THEN RAISE EXCEPTION 'La factura no está pendiente de pago'; END IF;
+  INSERT INTO liq.evento (liquidacion_id, factura_id, accion, de_estado, a_estado, usuario, perfil, comentario)
+  SELECT fl.liquidacion_id, p_factura, 'PAGO', 'FACTURADA', 'FACTURADA', p_usuario, 'FACTURACION',
+         'Factura cancelada (pagada) el ' || to_char(coalesce(p_fecha, current_date), 'DD/MM/YYYY')
+  FROM liq.factura_liquidacion fl WHERE fl.factura_id = p_factura;
+END $$;
+
+
+--
+-- Name: registrar_factura(bigint[], text, date, numeric, text, text, text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.registrar_factura(p_ids bigint[], p_numero text, p_fecha date DEFAULT CURRENT_DATE, p_total numeric DEFAULT NULL::numeric, p_usuario text DEFAULT NULL::text, p_origen text DEFAULT 'MANUAL'::text, p_observacion text DEFAULT NULL::text) RETURNS bigint
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_num  text := upper(regexp_replace(trim(coalesce(p_numero, '')), '\s+', '', 'g'));
+  v_n    int;
+  v_ok   int;
+  v_ruc  int;
+  v_sum  record;
+  v_igv  numeric;
+  v_tot  numeric;
+  v_id   bigint;
+BEGIN
+  IF v_num = '' THEN RAISE EXCEPTION 'Indica el número de factura (serie-número)'; END IF;
+  IF coalesce(array_length(p_ids, 1), 0) = 0 THEN RAISE EXCEPTION 'Selecciona al menos una liquidación'; END IF;
+  IF EXISTS (SELECT 1 FROM liq.factura WHERE numero = v_num) THEN RAISE EXCEPTION 'La factura % ya está registrada', v_num; END IF;
+  SELECT count(*), count(*) FILTER (WHERE estado IN ('EMITIDA','EN_REVISION')),
+         count(DISTINCT coalesce(l.facturar_ruc, c.ruc, -l.cliente_id))
+    INTO v_n, v_ok, v_ruc
+  FROM liq.liquidacion l JOIN core.cliente c ON c.id = l.cliente_id WHERE l.id = ANY (p_ids);
+  IF v_n <> array_length(p_ids, 1) THEN RAISE EXCEPTION 'Alguna liquidación no existe'; END IF;
+  IF v_ok <> v_n THEN RAISE EXCEPTION 'Solo se facturan liquidaciones pendientes o en revisión'; END IF;
+  IF v_ruc > 1 THEN RAISE EXCEPTION 'Una factura no puede mezclar clientes distintos'; END IF;
+
+  SELECT sum(l.neto) neto, sum(l.igv) igv, sum(l.total) total,
+         max(coalesce(l.facturar_ruc, c.ruc)) ruc, max(coalesce(l.facturar_razon, c.razon_social)) razon
+    INTO v_sum
+  FROM liq.liquidacion l JOIN core.cliente c ON c.id = l.cliente_id WHERE l.id = ANY (p_ids);
+  SELECT valor::numeric INTO v_igv FROM core.parametro WHERE clave = 'IGV';
+  v_tot := coalesce(p_total, v_sum.total);
+
+  INSERT INTO liq.factura (numero, cliente_ruc, cliente_razon, fecha_emision, neto, igv, total, origen, observacion, registrado_por)
+  VALUES (v_num, v_sum.ruc, v_sum.razon, coalesce(p_fecha, current_date),
+          CASE WHEN p_total IS NULL THEN v_sum.neto ELSE round(v_tot / (1 + v_igv), 2) END,
+          CASE WHEN p_total IS NULL THEN v_sum.igv ELSE v_tot - round(v_tot / (1 + v_igv), 2) END,
+          v_tot, p_origen, nullif(trim(p_observacion), ''), p_usuario)
+  RETURNING id INTO v_id;
+  INSERT INTO liq.factura_liquidacion SELECT v_id, unnest(p_ids);
+
+  PERFORM liq.ctx(p_usuario, 'FACTURACION', 'Factura ' || v_num ||
+                  CASE WHEN v_tot <> v_sum.total THEN ' (facturado ' || v_tot || ' vs liquidado ' || v_sum.total || ')' ELSE '' END);
+  UPDATE liq.liquidacion SET estado = 'FACTURADA', factura_id = v_id, factura_numero = v_num,
          facturado_por = p_usuario, facturado_en = now()
-  WHERE id = p_id AND estado = 'EMITIDA';
-  IF NOT FOUND THEN RAISE EXCEPTION 'La liquidación % no está pendiente de facturar', p_id; END IF;
+  WHERE id = ANY (p_ids);
+  RETURN v_id;
+END $$;
+
+
+--
+-- Name: siguiente_numero(text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.siguiente_numero(p_serie text) RETURNS text
+    LANGUAGE sql STABLE
+    AS $_$
+  SELECT upper(p_serie) || '-' || lpad((coalesce(max(substring(numero FROM '-(\d+)$')::int), 0) + 1)::text, 8, '0')
+  FROM liq.factura WHERE numero LIKE upper(p_serie) || '-%'
+$_$;
+
+
+--
+-- Name: soltar(bigint, text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.soltar(p_id bigint, p_usuario text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  PERFORM liq.ctx(p_usuario, 'FACTURACION', 'Devuelta a pendientes');
+  UPDATE liq.liquidacion SET estado = 'EMITIDA', revision_por = NULL, revision_en = NULL WHERE id = p_id AND estado = 'EN_REVISION';
+  IF NOT FOUND THEN RAISE EXCEPTION 'La liquidación no está en revisión'; END IF;
+END $$;
+
+
+--
+-- Name: tg_evento(); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.tg_evento() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO liq.evento (liquidacion_id, accion, a_estado, usuario, perfil, comentario)
+    VALUES (NEW.id, 'EMITIR', NEW.estado, NEW.emitido_por, coalesce(nullif(current_setting('app.perfil', true), ''), 'EJECUTIVO'),
+            CASE WHEN NEW.version > 1 THEN 'Versión ' || NEW.version END);
+  ELSIF NEW.estado IS DISTINCT FROM OLD.estado THEN
+    INSERT INTO liq.evento (liquidacion_id, factura_id, accion, de_estado, a_estado, usuario, perfil, comentario)
+    VALUES (NEW.id, NEW.factura_id,
+            CASE NEW.estado WHEN 'EN_REVISION' THEN 'TOMAR' WHEN 'OBSERVADA' THEN 'OBSERVAR' WHEN 'FACTURADA' THEN 'FACTURAR'
+                            WHEN 'REEMPLAZADA' THEN 'REEMPLAZAR' WHEN 'ANULADA' THEN 'ANULAR' WHEN 'EMITIDA' THEN 'DEVOLVER' END,
+            OLD.estado, NEW.estado, nullif(current_setting('app.usuario', true), ''),
+            nullif(current_setting('app.perfil', true), ''), nullif(current_setting('app.comentario', true), ''));
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+--
+-- Name: tomar(bigint[], text); Type: FUNCTION; Schema: liq; Owner: -
+--
+
+CREATE FUNCTION liq.tomar(p_ids bigint[], p_usuario text DEFAULT NULL::text) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE n int;
+BEGIN
+  PERFORM liq.ctx(p_usuario, 'FACTURACION');
+  UPDATE liq.liquidacion SET estado = 'EN_REVISION', revision_por = p_usuario, revision_en = now()
+  WHERE id = ANY (p_ids) AND estado = 'EMITIDA';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
 END $$;
 
 
@@ -1487,6 +1681,145 @@ END $_$;
 
 
 --
+-- Name: cargar_ficha(jsonb, text, text); Type: FUNCTION; Schema: tarifas; Owner: -
+--
+
+CREATE FUNCTION tarifas.cargar_ficha(p jsonb, p_usuario text DEFAULT NULL::text, p_archivo text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  a       jsonb := p->'acuerdo';
+  v_ruc   bigint := nullif(a->>'ruc', '')::bigint;
+  v_tipo  text := upper(coalesce(a->>'tipo_parte', 'CLIENTE'));
+  v_razon text := trim(a->>'razon_social');
+  v_corto text := coalesce(nullif(trim(a->>'nombre_corto'), ''), trim(a->>'razon_social'));
+  v_op    text := upper(a->>'operacion');
+  v_desde date := (a->>'vigente_desde')::date;
+  v_hasta date := nullif(a->>'vigente_hasta', '')::date;
+  v_cod   text := upper(nullif(trim(a->>'codigo'), ''));
+  v_alias text[];
+  v_cli   core.cliente;
+  v_nuevo boolean := false;
+  v_tar   int;
+  v_prev  tarifas.tarifario;
+  v_cerro text;
+  v_nreg  int;
+  v_nper  int := 0;
+BEGIN
+  IF coalesce(v_razon, '') = '' THEN RAISE EXCEPTION 'Falta la razón social'; END IF;
+  IF v_desde IS NULL THEN RAISE EXCEPTION 'Falta la fecha de inicio de vigencia'; END IF;
+  SELECT coalesce(array_agg(DISTINCT upper(trim(x))) FILTER (WHERE trim(x) <> ''), '{}') INTO v_alias
+  FROM jsonb_array_elements_text(coalesce(a->'alias', '[]'::jsonb)) x;
+  v_alias := array(SELECT DISTINCT unnest(v_alias || upper(v_corto)));
+
+  -- Cliente o agencia: primero por RUC, luego por nombre
+  IF v_ruc IS NOT NULL THEN SELECT * INTO v_cli FROM core.cliente WHERE ruc = v_ruc; END IF;
+  IF v_cli.id IS NULL THEN
+    SELECT * INTO v_cli FROM core.cliente
+    WHERE core.norm(razon_social) = core.norm(v_razon) OR core.norm(nombre_corto) = core.norm(v_corto) LIMIT 1;
+  END IF;
+  IF v_cli.id IS NULL THEN
+    INSERT INTO core.cliente (ruc, razon_social, nombre_corto, alias, tipo)
+    VALUES (v_ruc, v_razon, v_corto, v_alias, v_tipo) RETURNING * INTO v_cli;
+    v_nuevo := true;
+  ELSE
+    IF v_cli.tipo <> v_tipo THEN
+      RAISE EXCEPTION '% ya está registrado como %, no como %', v_cli.razon_social, v_cli.tipo, v_tipo;
+    END IF;
+    IF v_cli.ruc IS NOT NULL AND v_ruc IS NOT NULL AND v_cli.ruc <> v_ruc THEN
+      RAISE EXCEPTION '% ya está registrado con el RUC %', v_cli.razon_social, v_cli.ruc;
+    END IF;
+    UPDATE core.cliente SET ruc = coalesce(ruc, v_ruc),
+           alias = array(SELECT DISTINCT unnest(alias || v_alias)) WHERE id = v_cli.id;
+  END IF;
+
+  -- Código del tarifario
+  IF v_cod IS NULL THEN
+    v_cod := regexp_replace(upper(core.norm(v_corto)), '[^A-Z0-9]+', '', 'g') || '-' ||
+             CASE v_op WHEN 'CARGA_SUELTA' THEN 'CS' ELSE replace(v_op, '_', '-') END || '-' || to_char(v_desde, 'YYYY-MM');
+  END IF;
+  IF EXISTS (SELECT 1 FROM tarifas.tarifario WHERE codigo = v_cod) THEN
+    RAISE EXCEPTION 'Ya existe un tarifario con el código %. Cambia la vigencia o el código en la ficha.', v_cod;
+  END IF;
+
+  -- Vigencias: la nueva ficha cierra la anterior; no se permite cargar una vigencia hacia atrás
+  FOR v_prev IN SELECT * FROM tarifas.tarifario
+                WHERE cliente_id = v_cli.id AND operacion = v_op
+                  AND (vigente_hasta IS NULL OR vigente_hasta >= v_desde)
+                  AND (v_hasta IS NULL OR vigente_desde <= v_hasta) LOOP
+    IF v_prev.vigente_desde >= v_desde THEN
+      RAISE EXCEPTION 'El tarifario % ya rige desde el %. La nueva ficha debe empezar después de esa fecha.',
+        v_prev.codigo, to_char(v_prev.vigente_desde, 'DD/MM/YYYY');
+    END IF;
+    UPDATE tarifas.tarifario SET vigente_hasta = v_desde - 1 WHERE id = v_prev.id;
+    v_cerro := concat_ws(', ', v_cerro, v_prev.codigo || ' (hasta el ' || to_char(v_desde - 1, 'DD/MM/YYYY') || ')');
+  END LOOP;
+
+  INSERT INTO tarifas.tarifario (cliente_id, codigo, nombre, operacion, vigente_desde, vigente_hasta, dias_libres,
+                                 umbral_kg, documento, notas, cargado_por, archivo)
+  VALUES (v_cli.id, v_cod, coalesce(nullif(trim(a->>'nombre'), ''), v_op), v_op, v_desde, v_hasta,
+          coalesce(nullif(a->>'dias_libres', '')::int, 0), nullif(a->>'umbral_kg', '')::numeric,
+          nullif(trim(a->>'documento'), ''),
+          nullif(concat_ws(' · ', nullif(trim(a->>'notas'), ''), 'Negociado por ' || nullif(trim(a->>'negociado_por'), '')), ''),
+          p_usuario, p_archivo)
+  RETURNING id INTO v_tar;
+
+  INSERT INTO tarifas.regla (tarifario_id, codigo_rubro, concepto, unidad_negocio, puerto, tipo_carga, tamano, grupo_imo,
+                             monto, unidad, disparador, orden, removible, pendiente)
+  SELECT v_tar, nullif(x->>'rubro', '')::int, upper(trim(x->>'concepto')), coalesce(nullif(x->>'unidad_negocio', ''), 'DT'),
+         coalesce(nullif(x->>'puerto', ''), 'TODOS'), coalesce(nullif(x->>'tipo_carga', ''), 'TODOS'),
+         coalesce(nullif(x->>'tamano', ''), 'TODOS'), nullif(x->>'grupo_imo', '')::char(1),
+         (x->>'monto')::numeric, coalesce(nullif(x->>'unidad', ''), 'CONTENEDOR'), x->>'disparador',
+         (row_number() OVER ())::int * 10, coalesce((x->>'removible')::boolean, false), nullif(trim(x->>'pendiente'), '')
+  FROM jsonb_array_elements(coalesce(p->'conceptos', '[]'::jsonb)) x;
+  GET DIAGNOSTICS v_nreg = ROW_COUNT;
+
+  IF v_op = 'CARGA_SUELTA' THEN
+    INSERT INTO tarifas.cs_periodo (tarifario_id, periodo, dia_desde, dia_hasta, codigo_rubro, tarifa_menor, tarifa_mayor)
+    SELECT v_tar, (x->>'periodo')::int, (x->>'dia_desde')::int, nullif(x->>'dia_hasta', '')::int,
+           coalesce(nullif(x->>'rubro', '')::int, 801), (x->>'tarifa_menor')::numeric, (x->>'tarifa_mayor')::numeric
+    FROM jsonb_array_elements(coalesce(p->'periodos', '[]'::jsonb)) x;
+    GET DIAGNOSTICS v_nper = ROW_COUNT;
+  END IF;
+
+  RETURN jsonb_build_object('tarifario_id', v_tar, 'codigo', v_cod, 'cliente_id', v_cli.id, 'cliente', v_cli.razon_social,
+                            'cliente_nuevo', v_nuevo, 'conceptos', v_nreg, 'periodos', v_nper, 'cerro', v_cerro);
+END $$;
+
+
+--
+-- Name: codigo_facturacion; Type: TABLE; Schema: tarifas; Owner: -
+--
+
+CREATE TABLE tarifas.codigo_facturacion (
+    rubro integer NOT NULL,
+    puerto text DEFAULT 'TODOS'::text NOT NULL,
+    codigo_material text,
+    descripcion text,
+    categoria text DEFAULT 'DT'::text NOT NULL,
+    subtipo text,
+    actualizado_por text,
+    actualizado_en timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT codigo_facturacion_categoria_check CHECK ((categoria = ANY (ARRAY['DT'::text, 'TRANSPORTE'::text, 'ALMACENAJE'::text, 'RECURSOS'::text, 'PUERTO'::text, 'ADMINISTRATIVO'::text]))),
+    CONSTRAINT codigo_facturacion_puerto_check CHECK ((puerto = ANY (ARRAY['TODOS'::text, 'APM'::text, 'DPW'::text]))),
+    CONSTRAINT codigo_facturacion_subtipo_check CHECK ((subtipo = ANY (ARRAY['DRY'::text, 'IMO'::text, 'REEFER'::text])))
+);
+
+
+--
+-- Name: codigo_de(integer, text); Type: FUNCTION; Schema: tarifas; Owner: -
+--
+
+CREATE FUNCTION tarifas.codigo_de(p_rubro integer, p_puerto text DEFAULT 'TODOS'::text) RETURNS tarifas.codigo_facturacion
+    LANGUAGE sql STABLE
+    AS $$
+  SELECT * FROM tarifas.codigo_facturacion
+  WHERE rubro = p_rubro AND puerto IN (coalesce(p_puerto, 'TODOS'), 'TODOS')
+  ORDER BY (puerto = 'TODOS') LIMIT 1
+$$;
+
+
+--
 -- Name: cliente_id_seq; Type: SEQUENCE; Schema: core; Owner: -
 --
 
@@ -1600,7 +1933,11 @@ CREATE TABLE liq.liquidacion (
     tipo text DEFAULT 'FCL'::text NOT NULL,
     facturar_ruc bigint,
     facturar_razon text,
-    CONSTRAINT liquidacion_estado_check CHECK ((estado = ANY (ARRAY['EMITIDA'::text, 'FACTURADA'::text, 'REEMPLAZADA'::text, 'ANULADA'::text]))),
+    observado_motivo text,
+    revision_por text,
+    revision_en timestamp with time zone,
+    factura_id bigint,
+    CONSTRAINT liquidacion_estado_check CHECK ((estado = ANY (ARRAY['EMITIDA'::text, 'EN_REVISION'::text, 'OBSERVADA'::text, 'FACTURADA'::text, 'REEMPLAZADA'::text, 'ANULADA'::text]))),
     CONSTRAINT liquidacion_origen_check CHECK ((origen = ANY (ARRAY['REAL'::text, 'PRUEBA'::text]))),
     CONSTRAINT liquidacion_tipo_check CHECK ((tipo = ANY (ARRAY['FCL'::text, 'CS_MENSUAL'::text, 'CS_DEPOSITO'::text]))),
     CONSTRAINT liquidacion_version_check CHECK ((version >= 1))
@@ -1675,6 +2012,105 @@ CREATE TABLE dt.isotype_catalogo (
 
 
 --
+-- Name: evento; Type: TABLE; Schema: liq; Owner: -
+--
+
+CREATE TABLE liq.evento (
+    id bigint NOT NULL,
+    liquidacion_id bigint,
+    factura_id bigint,
+    accion text NOT NULL,
+    de_estado text,
+    a_estado text,
+    usuario text,
+    perfil text,
+    comentario text,
+    en timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: evento_id_seq; Type: SEQUENCE; Schema: liq; Owner: -
+--
+
+CREATE SEQUENCE liq.evento_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: evento_id_seq; Type: SEQUENCE OWNED BY; Schema: liq; Owner: -
+--
+
+ALTER SEQUENCE liq.evento_id_seq OWNED BY liq.evento.id;
+
+
+--
+-- Name: factura; Type: TABLE; Schema: liq; Owner: -
+--
+
+CREATE TABLE liq.factura (
+    id bigint NOT NULL,
+    tipo text DEFAULT 'FACTURA'::text NOT NULL,
+    numero text NOT NULL,
+    referencia_id bigint,
+    cliente_ruc bigint,
+    cliente_razon text,
+    fecha_emision date NOT NULL,
+    moneda text DEFAULT 'USD'::text NOT NULL,
+    neto numeric(12,2) NOT NULL,
+    igv numeric(12,2) NOT NULL,
+    total numeric(12,2) NOT NULL,
+    estado text DEFAULT 'EMITIDA'::text NOT NULL,
+    pagado_en date,
+    anulado_motivo text,
+    origen text DEFAULT 'MANUAL'::text NOT NULL,
+    observacion text,
+    registrado_por text,
+    registrado_en timestamp with time zone DEFAULT now() NOT NULL,
+    xml text,
+    xml_hash text,
+    fecha_vencimiento date,
+    envio text,
+    CONSTRAINT factura_estado_check CHECK ((estado = ANY (ARRAY['EMITIDA'::text, 'PAGADA'::text, 'ANULADA'::text]))),
+    CONSTRAINT factura_origen_check CHECK ((origen = ANY (ARRAY['MANUAL'::text, 'IMPORTADO'::text, 'EMITIDO'::text]))),
+    CONSTRAINT factura_tipo_check CHECK ((tipo = ANY (ARRAY['FACTURA'::text, 'NOTA_CREDITO'::text])))
+);
+
+
+--
+-- Name: factura_id_seq; Type: SEQUENCE; Schema: liq; Owner: -
+--
+
+CREATE SEQUENCE liq.factura_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: factura_id_seq; Type: SEQUENCE OWNED BY; Schema: liq; Owner: -
+--
+
+ALTER SEQUENCE liq.factura_id_seq OWNED BY liq.factura.id;
+
+
+--
+-- Name: factura_liquidacion; Type: TABLE; Schema: liq; Owner: -
+--
+
+CREATE TABLE liq.factura_liquidacion (
+    factura_id bigint NOT NULL,
+    liquidacion_id bigint NOT NULL
+);
+
+
+--
 -- Name: liquidacion_id_seq; Type: SEQUENCE; Schema: liq; Owner: -
 --
 
@@ -1731,6 +2167,87 @@ CREATE VIEW liq.v_contenedor_pendiente AS
   WHERE (((tipo_servicio)::text = 'IMPO'::text) AND (NOT (EXISTS ( SELECT 1
            FROM liq.liquidacion l
           WHERE ((l.bl = (c.bk)::text) AND (l.contenedor = (c.contenedor)::text) AND (l.estado = ANY (ARRAY['EMITIDA'::text, 'FACTURADA'::text])))))));
+
+
+--
+-- Name: v_seguimiento; Type: VIEW; Schema: liq; Owner: -
+--
+
+CREATE VIEW liq.v_seguimiento AS
+ WITH fac AS (
+         SELECT fl.liquidacion_id,
+            f_1.id AS factura_id,
+            f_1.numero,
+            f_1.fecha_emision,
+            f_1.estado AS estado_factura,
+            f_1.pagado_en,
+            f_1.total AS total_factura,
+            f_1.registrado_en,
+            sum(l_1.total) OVER (PARTITION BY f_1.id) AS total_liqs_factura
+           FROM ((liq.factura_liquidacion fl
+             JOIN liq.factura f_1 ON ((f_1.id = fl.factura_id)))
+             JOIN liq.liquidacion l_1 ON ((l_1.id = fl.liquidacion_id)))
+          WHERE (f_1.tipo = 'FACTURA'::text)
+        )
+ SELECT l.id,
+    ('LQ-'::text || lpad((l.id)::text, 6, '0'::text)) AS codigo,
+    l.tipo,
+    l.origen,
+    l.version,
+    l.estado,
+    COALESCE(l.facturar_ruc, c.ruc) AS cliente_ruc,
+    COALESCE(l.facturar_razon, c.razon_social) AS cliente,
+        CASE
+            WHEN (c.tipo = 'AGENCIA'::text) THEN c.nombre_corto
+            ELSE NULL::text
+        END AS acuerdo_agencia,
+    l.bl,
+        CASE
+            WHEN (l.tipo = 'FCL'::text) THEN l.contenedor
+            ELSE NULL::text
+        END AS contenedor,
+    l.fecha_retiro,
+    l.neto,
+    l.igv,
+    l.total,
+    l.emitido_en,
+    l.emitido_por,
+    (((l.emitido_en AT TIME ZONE 'America/Lima'::text))::date - l.fecha_retiro) AS dias_retiro_a_emision,
+    l.observado_motivo,
+    ( SELECT count(*) AS count
+           FROM (liq.evento e
+             JOIN liq.liquidacion v ON ((v.id = e.liquidacion_id)))
+          WHERE ((v.bl = l.bl) AND (v.contenedor = l.contenedor) AND (e.accion = 'OBSERVAR'::text))) AS veces_observada,
+    f.numero AS factura,
+    f.fecha_emision AS factura_fecha,
+    f.estado_factura,
+    f.pagado_en,
+        CASE
+            WHEN (f.factura_id IS NULL) THEN NULL::numeric
+            WHEN (f.total_liqs_factura = (0)::numeric) THEN (0)::numeric
+            ELSE round(((f.total_factura * l.total) / f.total_liqs_factura), 2)
+        END AS total_facturado,
+        CASE
+            WHEN (f.factura_id IS NULL) THEN NULL::numeric
+            ELSE (round(((f.total_factura * l.total) / NULLIF(f.total_liqs_factura, (0)::numeric)), 2) - l.total)
+        END AS diferencia,
+        CASE
+            WHEN (f.factura_id IS NOT NULL) THEN GREATEST(0, (f.fecha_emision - ((l.emitido_en AT TIME ZONE 'America/Lima'::text))::date))
+            ELSE NULL::integer
+        END AS dias_atencion,
+        CASE
+            WHEN (f.factura_id IS NOT NULL) THEN round((EXTRACT(epoch FROM (f.registrado_en - l.emitido_en)) / 3600.0), 1)
+            ELSE NULL::numeric
+        END AS horas_atencion,
+        CASE
+            WHEN (l.estado = ANY (ARRAY['EMITIDA'::text, 'EN_REVISION'::text, 'OBSERVADA'::text])) THEN (CURRENT_DATE - ((l.emitido_en AT TIME ZONE 'America/Lima'::text))::date)
+            ELSE NULL::integer
+        END AS dias_pendiente,
+    l.anulado_motivo
+   FROM ((liq.liquidacion l
+     JOIN core.cliente c ON ((c.id = l.cliente_id)))
+     LEFT JOIN fac f ON ((f.liquidacion_id = l.id)))
+  WHERE (l.estado <> 'REEMPLAZADA'::text);
 
 
 --
@@ -2085,6 +2602,20 @@ ALTER TABLE ONLY cs.evento ALTER COLUMN id SET DEFAULT nextval('cs.evento_id_seq
 
 
 --
+-- Name: evento id; Type: DEFAULT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.evento ALTER COLUMN id SET DEFAULT nextval('liq.evento_id_seq'::regclass);
+
+
+--
+-- Name: factura id; Type: DEFAULT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.factura ALTER COLUMN id SET DEFAULT nextval('liq.factura_id_seq'::regclass);
+
+
+--
 -- Name: liquidacion id; Type: DEFAULT; Schema: liq; Owner: -
 --
 
@@ -2198,6 +2729,38 @@ ALTER TABLE ONLY dt.isotype_catalogo
 
 
 --
+-- Name: evento evento_pkey; Type: CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.evento
+    ADD CONSTRAINT evento_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: factura_liquidacion factura_liquidacion_pkey; Type: CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.factura_liquidacion
+    ADD CONSTRAINT factura_liquidacion_pkey PRIMARY KEY (factura_id, liquidacion_id);
+
+
+--
+-- Name: factura factura_numero_key; Type: CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.factura
+    ADD CONSTRAINT factura_numero_key UNIQUE (numero);
+
+
+--
+-- Name: factura factura_pkey; Type: CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.factura
+    ADD CONSTRAINT factura_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: liquidacion liquidacion_bl_contenedor_version_key; Type: CONSTRAINT; Schema: liq; Owner: -
 --
 
@@ -2259,6 +2822,14 @@ ALTER TABLE ONLY ops.programacion
 
 ALTER TABLE ONLY ops.servicio_adicional
     ADD CONSTRAINT servicio_adicional_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: codigo_facturacion codigo_facturacion_pkey; Type: CONSTRAINT; Schema: tarifas; Owner: -
+--
+
+ALTER TABLE ONLY tarifas.codigo_facturacion
+    ADD CONSTRAINT codigo_facturacion_pkey PRIMARY KEY (rubro, puerto);
 
 
 --
@@ -2325,10 +2896,24 @@ CREATE UNIQUE INDEX carga_en_stock_uk ON cs.carga USING btree (cliente_id, bl) W
 
 
 --
+-- Name: evento_fac_idx; Type: INDEX; Schema: liq; Owner: -
+--
+
+CREATE INDEX evento_fac_idx ON liq.evento USING btree (factura_id, en);
+
+
+--
+-- Name: evento_liq_idx; Type: INDEX; Schema: liq; Owner: -
+--
+
+CREATE INDEX evento_liq_idx ON liq.evento USING btree (liquidacion_id, en);
+
+
+--
 -- Name: liquidacion_activa_uk; Type: INDEX; Schema: liq; Owner: -
 --
 
-CREATE UNIQUE INDEX liquidacion_activa_uk ON liq.liquidacion USING btree (bl, contenedor) WHERE (estado = ANY (ARRAY['EMITIDA'::text, 'FACTURADA'::text]));
+CREATE UNIQUE INDEX liquidacion_activa_uk ON liq.liquidacion USING btree (bl, contenedor) WHERE (estado = ANY (ARRAY['EMITIDA'::text, 'EN_REVISION'::text, 'OBSERVADA'::text, 'FACTURADA'::text]));
 
 
 --
@@ -2374,6 +2959,13 @@ CREATE INDEX regla_tarifario_idx ON tarifas.regla USING btree (tarifario_id) WHE
 
 
 --
+-- Name: liquidacion liquidacion_evento; Type: TRIGGER; Schema: liq; Owner: -
+--
+
+CREATE TRIGGER liquidacion_evento AFTER INSERT OR UPDATE OF estado ON liq.liquidacion FOR EACH ROW EXECUTE FUNCTION liq.tg_evento();
+
+
+--
 -- Name: carga carga_cliente_id_fkey; Type: FK CONSTRAINT; Schema: cs; Owner: -
 --
 
@@ -2406,11 +2998,59 @@ ALTER TABLE ONLY dt.contenedor
 
 
 --
+-- Name: evento evento_factura_id_fkey; Type: FK CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.evento
+    ADD CONSTRAINT evento_factura_id_fkey FOREIGN KEY (factura_id) REFERENCES liq.factura(id);
+
+
+--
+-- Name: evento evento_liquidacion_id_fkey; Type: FK CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.evento
+    ADD CONSTRAINT evento_liquidacion_id_fkey FOREIGN KEY (liquidacion_id) REFERENCES liq.liquidacion(id);
+
+
+--
+-- Name: factura_liquidacion factura_liquidacion_factura_id_fkey; Type: FK CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.factura_liquidacion
+    ADD CONSTRAINT factura_liquidacion_factura_id_fkey FOREIGN KEY (factura_id) REFERENCES liq.factura(id);
+
+
+--
+-- Name: factura_liquidacion factura_liquidacion_liquidacion_id_fkey; Type: FK CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.factura_liquidacion
+    ADD CONSTRAINT factura_liquidacion_liquidacion_id_fkey FOREIGN KEY (liquidacion_id) REFERENCES liq.liquidacion(id);
+
+
+--
+-- Name: factura factura_referencia_id_fkey; Type: FK CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.factura
+    ADD CONSTRAINT factura_referencia_id_fkey FOREIGN KEY (referencia_id) REFERENCES liq.factura(id);
+
+
+--
 -- Name: liquidacion liquidacion_cliente_id_fkey; Type: FK CONSTRAINT; Schema: liq; Owner: -
 --
 
 ALTER TABLE ONLY liq.liquidacion
     ADD CONSTRAINT liquidacion_cliente_id_fkey FOREIGN KEY (cliente_id) REFERENCES core.cliente(id);
+
+
+--
+-- Name: liquidacion liquidacion_factura_id_fkey; Type: FK CONSTRAINT; Schema: liq; Owner: -
+--
+
+ALTER TABLE ONLY liq.liquidacion
+    ADD CONSTRAINT liquidacion_factura_id_fkey FOREIGN KEY (factura_id) REFERENCES liq.factura(id);
 
 
 --

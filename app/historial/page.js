@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { q } from '@/lib/db';
 import { usd, fecha, fechaHora } from '@/lib/format';
+import { ESTADOS } from '@/lib/liq';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,8 +23,9 @@ export default async function Historial({ searchParams }) {
       <form className="card row">
         <label className="f">Buscar<input name="q" defaultValue={sp.q || ''} placeholder="BL, contenedor, factura, LQ- o ALMACEN CS" /></label>
         <label className="f">Estado<select name="estado" defaultValue={est}>
-          <option value="">Todos</option><option>EMITIDA</option><option>FACTURADA</option><option>REEMPLAZADA</option><option>ANULADA</option></select></label>
+          <option value="">Todos</option>{Object.entries(ESTADOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <button className="btn p">Filtrar</button>
+        <a className="btn" href="/api/reportes/excel?pruebas=1&desde=2020-01-01">Descargar todo (Excel)</a>
       </form>
       <div className="card tw">
         {rows.length === 0 ? <div className="empty">Sin resultados.</div> :
@@ -31,7 +33,7 @@ export default async function Historial({ searchParams }) {
             <tbody>{rows.map((r) => (
               <tr key={r.id}><td className="mono"><Link href={`/liquidacion/${r.id}`}>LQ-{String(r.id).padStart(6, '0')}</Link> <span className="muted">v{r.version}</span>
                 {r.origen === 'PRUEBA' && <> <span className="pill tag">prueba</span></>}</td>
-                <td><span className={`pill ${r.estado}`}>{r.estado}</span></td><td>{r.cliente}{r.acuerdo && <div className="muted" style={{ fontSize: 11 }}>acuerdo {r.acuerdo}</div>}</td><td>{r.bl}</td>
+                <td><span className={`pill ${r.estado}`}>{ESTADOS[r.estado]}</span></td><td>{r.cliente}{r.acuerdo && <div className="muted" style={{ fontSize: 11 }}>acuerdo {r.acuerdo}</div>}</td><td>{r.bl}</td>
                 <td>{r.tipo === 'FCL' ? <span className="mono">{r.contenedor}</span> : <span className="pill tag">{r.tipo === 'CS_MENSUAL' ? 'C/S almacenaje mensual' : 'C/S depósito simple'}</span>}</td><td>{fecha(r.fecha_retiro)}</td><td className="n">{usd(r.total)}</td>
                 <td className="mono">{r.factura_numero || '—'}</td><td className="muted">{fechaHora(r.emitido_en)}{r.emitido_por ? ' · ' + r.emitido_por : ''}</td></tr>))}</tbody></table>}
       </div>

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { avisoActiva } from '@/lib/aviso';
 import { usd, fecha as fmtFecha, r2 } from '@/lib/format';
 
 const IGV = 0.18;
@@ -79,7 +80,7 @@ export default function Cotizador() {
     setEstado((e) => ({ ...e, [x.contenedor]: r.error ? { ok: false, msg: r.error } : { ok: true, id: r.liquidacion_id, version: r.version } }));
   }
   async function emitirTodo() {
-    for (const x of res) if (x.ok && x.activa?.estado !== 'FACTURADA' && !estado[x.contenedor]?.ok) await emitir(x);
+    for (const x of res) if (x.ok && !['FACTURADA', 'EN_REVISION'].includes(x.activa?.estado) && !estado[x.contenedor]?.ok) await emitir(x);
   }
 
   const grupos = useMemo(() => {
@@ -103,7 +104,7 @@ export default function Cotizador() {
             <input value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="Ej. Ana Torres" /></label>
         </div>
         <textarea value={texto} onChange={(e) => setTexto(e.target.value)}
-          placeholder={'Pega contenedores o BL (uno por línea, o la tabla del correo tal cual).\nEj.: FFAU4896177   XIA1989243   276790232'} />
+          placeholder={'Pega contenedores o BL (uno por línea, o la tabla del correo tal cual).\nEj.: TLLU7825627   QGD1984604   474538336'} />
         <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
           <span className="muted">{nCnt} contenedor(es) y {lista.length - nCnt} BL detectado(s){lista.length ? ': ' + lista.slice(0, 6).join(', ') + (lista.length > 6 ? '…' : '') : ''}</span>
           <button className="btn p" onClick={cotizar} disabled={cargando || !lista.length}>{cargando ? 'Cotizando…' : 'Cotizar'}</button>
@@ -143,7 +144,7 @@ export default function Cotizador() {
 
 function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir }) {
   const s = x.json.servicio;
-  const facturada = x.activa?.estado === 'FACTURADA';
+  const facturada = ['FACTURADA', 'EN_REVISION'].includes(x.activa?.estado);
   const elegido = (l) => sel[x.contenedor]?.[l.item] ?? l.incluido;
   const visibles = c.ls.filter((l) => !l.opcional || elegido(l));
   const ocultas = c.ls.filter((l) => l.opcional && !elegido(l));
@@ -167,8 +168,7 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir }) {
       </div>
       {x.json.alertas.map((a, i) => <div key={i} className={`alert ${a.nivel}`}>{a.mensaje}</div>)}
       {x.activa && <div className={`alert ${facturada ? 'alto' : 'medio'}`}>
-        {facturada ? `Ya facturado (factura ${x.activa.factura_numero}). Para volver a liquidar, anula primero la liquidación.`
-          : `Ya existe la liquidación LQ-${String(x.activa.id).padStart(6, '0')} v${x.activa.version} pendiente de facturar. Si emites, la reemplaza.`}
+        {avisoActiva(x.activa)}
         {' '}<Link href={`/liquidacion/${x.activa.id}`}>Ver</Link></div>}
       <div className="tw"><table>
         <thead><tr><th></th><th>Rubro</th><th>Concepto</th><th className="n">Tarifa</th><th className="n">Cant.</th><th className="n">Neto</th><th className="n">IGV</th><th className="n">Total</th></tr></thead>

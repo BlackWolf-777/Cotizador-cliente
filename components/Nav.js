@@ -2,16 +2,20 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+const TODOS = ['EJECUTIVO', 'FACTURACION', 'SUPERVISOR', 'CONSULTA'];
 const ITEMS = [
-  ['/', 'Inicio'], ['/cotizar', 'Cotizar'], ['/carga-suelta', 'Carga suelta'], ['/facturacion', 'Por facturar'],
-  ['/historial', 'Historial'], ['/tarifario', 'Tarifario'], ['/cargar', 'Cargar datos'],
+  ['/', 'Inicio', TODOS], ['/cotizar', 'Cotizar', ['EJECUTIVO', 'SUPERVISOR', 'CONSULTA']],
+  ['/facturacion', 'Facturación', TODOS], ['/historial', 'Historial', TODOS], ['/reportes', 'Reportes', TODOS],
+  ['/tarifario', 'Tarifario', TODOS], ['/cargar', 'Cargar datos', ['EJECUTIVO', 'SUPERVISOR']],
+  ['/integracion', 'Integración', ['SUPERVISOR', 'CONSULTA', 'EJECUTIVO']],
 ];
-export default function Nav() {
+export default function Nav({ perfil = 'EJECUTIVO', pendientes = 0 }) {
   const p = usePathname();
   return (
     <nav className="nav">
-      {ITEMS.map(([href, label]) => (
-        <Link key={href} href={href} className={(href === '/' ? p === '/' : p.startsWith(href)) ? 'on' : ''}>{label}</Link>
+      {ITEMS.filter(([, , roles]) => roles.includes(perfil)).map(([href, label]) => (
+        <Link key={href} href={href} className={(href === '/' ? p === '/' : p.startsWith(href) || (href === '/cotizar' && p.startsWith('/carga-suelta'))) ? 'on' : ''}>
+          {label}{href === '/facturacion' && pendientes > 0 && <span className="badge">{pendientes}</span>}</Link>
       ))}
     </nav>
   );

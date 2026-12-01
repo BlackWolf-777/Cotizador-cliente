@@ -8,7 +8,7 @@ export default async function Inicio() {
   let k, pend, alertas, cargas, err;
   try {
     [k] = await q(`SELECT
-        count(*) FILTER (WHERE estado = 'EMITIDA') pend, coalesce(sum(total) FILTER (WHERE estado = 'EMITIDA'),0) pend_m,
+        count(*) FILTER (WHERE estado IN ('EMITIDA','EN_REVISION','OBSERVADA')) pend, coalesce(sum(total) FILTER (WHERE estado IN ('EMITIDA','EN_REVISION','OBSERVADA')),0) pend_m,
         count(*) FILTER (WHERE estado = 'FACTURADA' AND date_trunc('month', facturado_en) = date_trunc('month', now())) fac,
         coalesce(sum(total) FILTER (WHERE estado = 'FACTURADA' AND date_trunc('month', facturado_en) = date_trunc('month', now())),0) fac_m,
         count(*) FILTER (WHERE emitido_en::date = current_date) hoy

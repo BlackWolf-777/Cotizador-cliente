@@ -1,0 +1,83 @@
+{
+  "version": "1.0",
+  "tipo_parte": [
+    { "codigo": "CLIENTE", "etiqueta": "Cliente (importador)" },
+    { "codigo": "AGENCIA", "etiqueta": "Agencia de aduana" }
+  ],
+  "operacion": [
+    { "codigo": "IMPO_FCL", "etiqueta": "Importación FCL (contenedores)" },
+    { "codigo": "CARGA_SUELTA", "etiqueta": "Carga suelta" },
+    { "codigo": "EXPO_FCL", "etiqueta": "Exportación FCL (contenedores)" }
+  ],
+  "disparador": [
+    { "codigo": "SIEMPRE", "etiqueta": "Siempre (una vez por contenedor)", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Se cobra a todo contenedor que cumpla puerto, tipo y tamaño. Ej.: descarga, servicio de terminal, recargos." },
+    { "codigo": "CONEXION", "etiqueta": "Reefer conectado", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Solo contenedores RH conectados. Con unidad Día se cobra por cada día conectado (energía, monitoreo)." },
+    { "codigo": "DPW", "etiqueta": "Solo si el puerto es DPW", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Ej.: verificación de datos de DPW." },
+    { "codigo": "IMO", "etiqueta": "Carga peligrosa IMO (por grupo)", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Solo carga IMO. Indica el grupo A, B o C en la columna Grupo IMO, o déjalo vacío para todos." },
+    { "codigo": "CUADRILLA", "etiqueta": "Por cada movilización con cuadrilla", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Cuenta las movilizaciones con cuadrilla del Control de Movilizaciones entre el ingreso y el retiro." },
+    { "codigo": "MONTACARGA", "etiqueta": "Por cada movilización con montacargas", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Cuenta las movilizaciones con montacargas." },
+    { "codigo": "MANIPULEO", "etiqueta": "Por cada posicionamiento (grúa / reach stacker)", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Cuenta los manipuleos registrados en movilizaciones." },
+    { "codigo": "SINI", "etiqueta": "Por cada traslado a SINI", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Cuenta las movilizaciones a SINI facturadas por el puerto." },
+    { "codigo": "ALMACENAJE", "etiqueta": "Por día pasados los días libres", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Unidad Día. Se cobra cada día que pase de los días libres del acuerdo." },
+    { "codigo": "RECUPERO_ADMIN", "etiqueta": "Si se refactura un sobrecosto del puerto", "ops": ["IMPO_FCL", "EXPO_FCL"], "ayuda": "Gasto administrativo que se suma cuando hay sobrecostos del puerto que trasladar al cliente." },
+    { "codigo": "MANUAL", "etiqueta": "Opcional: lo agrega el ejecutivo", "ops": ["IMPO_FCL", "EXPO_FCL", "CARGA_SUELTA"], "ayuda": "No se cobra solo: aparece en la lista de opcionales (transporte por zona, pernocte, stand by, gastos administrativos...)." },
+    { "codigo": "CS_INGRESO", "etiqueta": "C/S: por ingreso de carga terrestre", "ops": ["CARGA_SUELTA"], "ayuda": "Una vez por BL o carta porte que ingresa en depósito simple (servicio de terminal)." },
+    { "codigo": "CS_TRANSPORTE", "etiqueta": "C/S: por vuelta de transporte", "ops": ["CARGA_SUELTA"], "ayuda": "Unidad Vuelta. Propone 2 vueltas; el ejecutivo puede cambiarlo." },
+    { "codigo": "CS_MONTACARGA", "etiqueta": "C/S: horas de montacargas (recepción + despacho)", "ops": ["CARGA_SUELTA"], "ayuda": "Unidad Hora. Propone el doble de las horas reportadas al recibir." },
+    { "codigo": "CS_CUADRILLA", "etiqueta": "C/S: horas de cuadrilla (recepción + despacho)", "ops": ["CARGA_SUELTA"], "ayuda": "Unidad Hora. Propone el doble de las horas reportadas al recibir." }
+  ],
+  "unidad": [
+    { "codigo": "CONTENEDOR", "etiqueta": "Contenedor" },
+    { "codigo": "DIA", "etiqueta": "Día" },
+    { "codigo": "EVENTO", "etiqueta": "Evento" },
+    { "codigo": "HORA", "etiqueta": "Hora" },
+    { "codigo": "NOCHE", "etiqueta": "Noche" },
+    { "codigo": "VUELTA", "etiqueta": "Vuelta" },
+    { "codigo": "BL", "etiqueta": "BL" }
+  ],
+  "puerto": ["TODOS", "APM", "DPW"],
+  "tipo_carga": ["TODOS", "DRY", "RH", "IMO"],
+  "tamano": ["TODOS", "20", "40"],
+  "grupo_imo": ["A", "B", "C"],
+  "unidad_negocio": ["DT", "INLAND"],
+  "si_no": ["NO", "SI"],
+  "campos_acuerdo": [
+    { "clave": "tipo_parte", "etiqueta": "Acuerdo con", "lista": "tipo_parte", "obligatorio": true, "ayuda": "Cliente: el acuerdo es con el importador. Agencia: aplica a todos los clientes que despacha la agencia y prevalece sobre el del cliente." },
+    { "clave": "razon_social", "etiqueta": "Razón social", "obligatorio": true, "ayuda": "Tal como figura en SUNAT." },
+    { "clave": "ruc", "etiqueta": "RUC", "ayuda": "11 dígitos. Si no lo tienes, déjalo vacío: la cotización mostrará una alerta." },
+    { "clave": "nombre_corto", "etiqueta": "Nombre corto", "ayuda": "Cómo lo llamamos internamente (ej. Andina, Aduanas Mi Perú)." },
+    { "clave": "alias", "etiqueta": "Cómo aparece en la Data DT", "ayuda": "Nombres con los que aparece en la Data DT o en el AS400, separados por punto y coma. Sirve para reconocerlo." },
+    { "clave": "operacion", "etiqueta": "Operación", "lista": "operacion", "obligatorio": true, "ayuda": "Una ficha por operación. Si el cliente tiene importación y carga suelta, llena dos fichas." },
+    { "clave": "nombre", "etiqueta": "Nombre del tarifario", "ayuda": "Ej.: DT Importación DRY/RH 2026." },
+    { "clave": "vigente_desde", "etiqueta": "Vigente desde", "obligatorio": true, "tipo": "fecha", "ayuda": "Fecha desde la que rigen estas tarifas (dd/mm/aaaa). Si había un tarifario anterior, se cierra el día previo." },
+    { "clave": "vigente_hasta", "etiqueta": "Vigente hasta", "tipo": "fecha", "ayuda": "Opcional. Vacío = indefinido." },
+    { "clave": "dias_libres", "etiqueta": "Días libres", "obligatorio": true, "tipo": "entero", "ayuda": "Días sin almacenaje desde el ingreso. En carga terrestre de depósito simple, días libres del BL." },
+    { "clave": "umbral_kg", "etiqueta": "Umbral de peso (kg) - solo carga suelta", "tipo": "numero", "ayuda": "Bajo este peso se cobra tarifa por día; desde este peso, por día y por TN. Ejemplo: 1000." },
+    { "clave": "codigo", "etiqueta": "Código (opcional)", "ayuda": "Si lo dejas vacío se genera solo: NOMBRECORTO-OPERACION-AAAA-MM." },
+    { "clave": "documento", "etiqueta": "Documento de respaldo", "ayuda": "Nombre del PDF o correo donde se pactó (ej. Propuesta comercial 2026.pdf)." },
+    { "clave": "negociado_por", "etiqueta": "Negociado por", "ayuda": "Ejecutivo comercial que cerró el acuerdo." },
+    { "clave": "notas", "etiqueta": "Excepciones y notas", "ayuda": "Todo lo que no entra en la tabla de conceptos. Si algo no se puede escribir como regla, va aquí y se cobra como opcional." }
+  ],
+  "columnas_conceptos": [
+    { "clave": "rubro", "etiqueta": "Rubro", "ayuda": "Código de rubro de facturación (ej. 138). Facturación lo necesita." },
+    { "clave": "concepto", "etiqueta": "Concepto", "ayuda": "Cómo aparece en la liquidación." },
+    { "clave": "disparador", "etiqueta": "¿Cuándo se cobra?", "lista": "disparador" },
+    { "clave": "monto", "etiqueta": "Monto USD (sin IGV)" },
+    { "clave": "unidad", "etiqueta": "Unidad", "lista": "unidad" },
+    { "clave": "puerto", "etiqueta": "Puerto", "lista": "puerto" },
+    { "clave": "tipo_carga", "etiqueta": "Tipo de carga", "lista": "tipo_carga" },
+    { "clave": "tamano", "etiqueta": "Tamaño", "lista": "tamano" },
+    { "clave": "grupo_imo", "etiqueta": "Grupo IMO", "lista": "grupo_imo" },
+    { "clave": "unidad_negocio", "etiqueta": "Factura (DT / INLAND)", "lista": "unidad_negocio" },
+    { "clave": "removible", "etiqueta": "¿El ejecutivo lo puede quitar?", "lista": "si_no" },
+    { "clave": "pendiente", "etiqueta": "Nota / dato pendiente" }
+  ],
+  "columnas_periodos": [
+    { "clave": "periodo", "etiqueta": "Periodo" },
+    { "clave": "dia_desde", "etiqueta": "Del día" },
+    { "clave": "dia_hasta", "etiqueta": "Al día (vacío = fin de mes)" },
+    { "clave": "rubro", "etiqueta": "Rubro" },
+    { "clave": "tarifa_menor", "etiqueta": "Tarifa bajo el umbral (USD por día)" },
+    { "clave": "tarifa_mayor", "etiqueta": "Tarifa desde el umbral (USD por día y TN)" }
+  ]
+}

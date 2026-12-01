@@ -2,6 +2,13 @@
 import { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usd, fecha, fechaHora } from '@/lib/format';
+import { ESTADOS, urlCorregir } from '@/lib/liq';
+import { puede } from '@/lib/perfil';
+
+const ACCION = { EMITIR: 'Emitida por el ejecutivo', TOMAR: 'Facturación la tomó para revisión', OBSERVAR: 'Observada por facturación',
+  DEVOLVER: 'Devuelta a pendientes', FACTURAR: 'Facturada', PAGO: 'Factura cancelada (pagada)', REEMPLAZAR: 'Reemplazada por una nueva versión',
+  ANULAR: 'Anulada' };
+const perfilCookie = () => { try { return decodeURIComponent(document.cookie.match(/(?:^|; )perfil=([^;]*)/)?.[1] || 'EJECUTIVO'); } catch { return 'EJECUTIVO'; } };
 
 export default function Liquidacion({ params }) {
   const { id } = use(params);
@@ -17,6 +24,8 @@ export default function Liquidacion({ params }) {
   if (d.error) return <div className="alert alto">{d.error}</div>;
   const l = d.liquidacion, j = l.json, s = j.servicio, codigo = `LQ-${String(l.id).padStart(6, '0')}`;
   const usuario = (() => { try { return localStorage.getItem('usuario') || null; } catch { return null; } })();
+  const perfil = perfilCookie();
+  const activa = ['EMITIDA', 'EN_REVISION', 'OBSERVADA'].includes(l.estado);
 
   async function accion(body) {
     setMsg(null);
@@ -36,9 +45,12 @@ export default function Liquidacion({ params }) {
         <div><h1 className="mono">{codigo} <span className="muted" style={{ fontSize: 15 }}>v{l.version}</span></h1>
           <p className="sub">Factura a <b>{j.cliente.razon_social}</b> · RUC {j.cliente.ruc ?? 'pendiente'} · tarifario {j.tarifario.codigo}
             {j.acuerdo?.tipo === 'AGENCIA' && <> · acuerdo con la agencia <b>{j.acuerdo.nombre}</b></>}</p></div>
-        <span className={`pill ${l.estado}`} style={{ fontSize: 13 }}>{l.estado}</span>
+        <span className={`pill ${l.estado}`} style={{ fontSize: 13 }}>{ESTADOS[l.estado] || l.estado}</span>
       </div>
       {msg && <div className={`alert ${msg.nivel}`}>{msg.mensaje}</div>}
+      {l.estado === 'OBSERVADA' && <div className="alert alto" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+        <span><b>Facturación la observó:</b> {l.observado_motivo}</span>
+        {puede(perfil, 'emitir') && <Link className="btn sm" href={urlCorregir(l)}>Corregir y reemitir</Link>}</div>}
       <div className="card">
         {j.tipo === 'CS_MENSUAL' ? <div className="meta" style={{ fontSize: 13 }}>
           <span>Tipo <b>Almacenaje mensual de carga suelta</b></span><span>Periodo <b>{fecha(s.desde)} al {fecha(s.hasta)}</b></span>
@@ -81,18 +93,29 @@ export default function Liquidacion({ params }) {
 
       <div className="two">
         <div className="card">
-          <h2>Facturación</h2>
-          <div className="row" style={{ marginBottom: 10 }}>
+          <h2>Seguimiento</h2>
+          <ul className="linea-tiempo">{d.eventos.map((e) => (
+            <li key={e.id}><b>{ACCION[e.accion] || e.accion}</b>{e.liquidacion_id !== l.id && <span className="muted"> (v{e.version})</span>}
+              {e.comentario && <div>{e.comentario}</div>}
+              <div className="cuando">{fechaHora(e.en)}{e.usuario ? ' · ' + e.usuario : ''}{e.perfil ? ' · ' + e.perfil.toLowerCase() : ''}</div></li>))}</ul>
+          {d.factura && <div className="alert ok" style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span>Factura <b className="mono">{d.factura.numero}</b> del {fecha(d.factura.fecha_emision)} · {usd(d.factura.total)} ·{' '}
+              {d.factura.estado === 'EMITIDA' ? 'por cobrar' : d.factura.estado === 'PAGADA' ? 'cancelada el ' + fecha(d.factura.pagado_en) : 'anulada' + (d.factura.nota_credito ? ' con NC ' + d.factura.nota_credito : '')}</span>
+            <Link href={`/facturacion/factura/${d.factura.id}`}>Ver factura</Link></div>}
+          <div className="row" style={{ margin: '10px 0' }}>
             <button className="btn" onClick={() => navigator.clipboard.writeText(JSON.stringify(j, null, 2)).then(() => setMsg({ nivel: 'ok', mensaje: 'JSON copiado.' }))}>Copiar JSON</button>
             <button className="btn" onClick={bajar}>Descargar JSON</button>
             <button className="btn" onClick={() => setVerJson((v) => !v)}>{verJson ? 'Ocultar' : 'Ver'} JSON</button>
+            <a className="btn" href={`/facturacion/prefactura?ids=${l.id}`} target="_blank" rel="noreferrer">Prefactura</a>
           </div>
-          {l.estado === 'EMITIDA' && <div className="row">
+          {puede(perfil, 'facturar') && ['EMITIDA', 'EN_REVISION'].includes(l.estado) && <div className="row">
             <label className="f">N° de factura<input value={factura} onChange={(e) => setFactura(e.target.value)} placeholder="F001-000123" /></label>
-            <button className="btn p" onClick={() => accion({ accion: 'facturar', factura })} disabled={!factura.trim()}>Marcar como facturada</button></div>}
-          {(l.estado === 'EMITIDA' || l.estado === 'FACTURADA') && <div className="row" style={{ marginTop: 12 }}>
-            <label className="f" style={{ flex: 1 }}>Motivo de anulación<input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. cambio de fecha de retiro, nota de crédito…" /></label>
+            <button className="btn p" onClick={() => accion({ accion: 'facturar', factura })} disabled={!factura.trim()}>Registrar factura</button>
+            <Link className="btn" href="/facturacion">Ir a la bandeja</Link></div>}
+          {puede(perfil, 'anular_liquidacion') && activa && <div className="row" style={{ marginTop: 12 }}>
+            <label className="f" style={{ flex: 1 }}>Motivo de anulación<input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. el cliente retiró otro día, se liquidó por error…" /></label>
             <button className="btn d" onClick={() => accion({ accion: 'anular', motivo })} disabled={!motivo.trim()}>Anular</button></div>}
+          {l.estado === 'FACTURADA' && <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>Para corregir una liquidación facturada, facturación anula la factura con nota de crédito y luego se vuelve a liquidar.</p>}
         </div>
         <div className="card">
           <h2>Versiones</h2>

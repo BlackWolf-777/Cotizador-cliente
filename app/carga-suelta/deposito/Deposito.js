@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { avisoActiva } from '@/lib/aviso';
 import { usd, fecha } from '@/lib/format';
 import LineasEditor, { AJUSTES_VACIOS, calcular, limpiar } from '@/components/LineasEditor';
 
@@ -49,7 +50,7 @@ export default function Deposito() {
 
   const j = d?.json, s = j?.servicio;
   const t = d && !d.error ? calcular(d.lineas, aj).t : null;
-  const facturada = d?.activa?.estado === 'FACTURADA';
+  const facturada = ['FACTURADA', 'EN_REVISION'].includes(d?.activa?.estado);
   const enStock = cargas.find((x) => x.bl === bl && !x.fecha_salida);
 
   return (
@@ -86,8 +87,7 @@ export default function Deposito() {
           </div>
           {j.alertas.map((a, i) => <div key={i} className={`alert ${a.nivel}`}>{a.mensaje}</div>)}
           {d.activa && <div className={`alert ${facturada ? 'alto' : 'medio'}`}>
-            {facturada ? `Ya facturado (factura ${d.activa.factura_numero}). Para volver a liquidar, anula primero la liquidación.`
-              : `Ya existe la liquidación LQ-${String(d.activa.id).padStart(6, '0')} v${d.activa.version} (${usd(d.activa.total)}). Si emites, la reemplaza.`}
+            {avisoActiva(d.activa)}
             {' '}<Link href={`/liquidacion/${d.activa.id}`}>Ver</Link></div>}
           <LineasEditor lineas={d.lineas} ajustes={aj} setAjustes={setAj} />
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10, alignItems: 'center' }}>
