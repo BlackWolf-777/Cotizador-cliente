@@ -16,7 +16,7 @@ const NIEGA = {
 // Lecturas del módulo de transporte. ?vista=
 //   dia (fecha, op)          cupos por turno y servicios del día
 //   cupos (fecha, op)        solo los cupos (también para el portal)
-//   bl (bl, op)              contenedores del BL desde el AS400 y direcciones de su cliente
+//   bl (bl, op)              contenedores del BL desde la data del DT y direcciones de su cliente
 //   direcciones (cliente_id) direcciones activas del cliente
 //   vacios                   impo con vacío pendiente de devolución
 //   historial (desde, hasta, op, cliente, estado)
@@ -62,7 +62,7 @@ export async function GET(req) {
         if (!cnts.length) return ok({ contenedores: [], mensaje: otraOp.length
           ? `El BL ${bl} es de ${otraOp[0].operacion === 'EXPO' ? 'exportación' : 'importación'}: cámbialo arriba.`
           : `El BL ${bl} no está en la data del DT (retiro directo del puerto o data aún no cargada). Puedes registrarlo manual.` });
-        // Cliente: el del AS400 (por RUC). Si no existe en el maestro, se crea al registrar.
+        // Cliente: el de la data del DT (por RUC). Si no existe en el maestro, se crea al registrar.
         const c0 = cnts[0];
         const [cli] = c0.cliente_id ? await q(`SELECT id, razon_social, ruc FROM core.cliente WHERE id = $1`, [c0.cliente_id]) : [null];
         const direcciones = cli ? await q(`SELECT id, nombre, direccion, zona FROM tr.direccion WHERE cliente_id = $1 AND activo ORDER BY direccion`, [cli.id]) : [];

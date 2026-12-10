@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, manana, TAMANOS, TIPOS_CARGA, Estado } from './comun';
 
-// Solicitud de transporte: se ingresa el BL / booking y salen sus contenedores con los datos del AS400.
+// Solicitud de transporte: se ingresa el BL / booking y salen sus contenedores con los datos de la data del DT.
 // Solo se decide lo que la data no dice: contenedores que van, dirección, cita, depósitos y sobreestadía (del memo).
 export default function Solicitud({ portal = false }) {
   const [m, setM] = useState(null);           // maestros: depósitos, zonas, turnos
@@ -59,7 +59,7 @@ export default function Solicitud({ portal = false }) {
       ? (listaManual.length ? listaManual : ['']).map((c) => ({ contenedor: c || null, tamano: manual.tamano, tipo_carga: manual.tipo_carga, fuente: 'MANUAL' }))
       : cnts.filter((c) => sel.has(c.contenedor)).map((c) => ({ contenedor: c.contenedor, tamano: c.tamano, tipo_carga: c.tipo_carga, naviera: c.naviera }));
     const sol = {
-      operacion: op, bk: manual ? bl.trim().toUpperCase() : (cnts[0]?.bk || bl.trim().toUpperCase()), contenedores, fuente: manual ? 'MANUAL' : 'AS400',
+      operacion: op, bk: manual ? bl.trim().toUpperCase() : (cnts[0]?.bk || bl.trim().toUpperCase()), contenedores, fuente: manual ? 'MANUAL' : 'DATA_DT',
       ...(manual ? { cliente: manual.cliente, ruc: manual.ruc } : { cliente_id: d.cliente?.id || null, cliente: d.cliente?.razon_social, ruc: d.cliente?.ruc }),
       ...f, ...(f.direccion_id ? {} : { direccion: nueva.direccion, zona: nueva.zona, direccion_nombre: nueva.nombre }),
     };

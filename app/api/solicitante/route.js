@@ -2,7 +2,7 @@ import { q } from '@/lib/db';
 import { ok, fail } from '@/lib/api';
 import { negar, usuarioDe } from '@/lib/perfil';
 
-// "Solicitado por": el ejecutivo indica qué cliente/agencia pidió el servicio de un BL (cuando no figura en el AS400).
+// "Solicitado por": el ejecutivo indica qué cliente/agencia pidió el servicio de un BL (cuando no figura en la data del DT).
 // POST { bl, parte_id (null = quitar), motivo, usuario }
 export async function POST(req) {
   try {

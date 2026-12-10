@@ -5,7 +5,7 @@ const fmt = (n) => Number(n || 0).toLocaleString('es-PE');
 const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)} %` : '—');
 const diasDesde = (f) => (f ? Math.floor((Date.now() - new Date(f).getTime()) / 86400000) : null);
 const fecha = (f) => (f ? new Date(f).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
-const TIPOS = { DT: 'AS400 (Depósito Temporal)', MOVILIZACIONES: 'Control de Movilizaciones', SERV_ADICIONALES: 'Servicios adicionales' };
+const TIPOS = { DT: 'Data del DT', MOVILIZACIONES: 'Control de Movilizaciones', SERV_ADICIONALES: 'Servicios adicionales' };
 
 // Tablero de salud: qué tan al día está la data, cuánto sale con tarifa y qué está pendiente.
 export default function Salud() {
@@ -39,13 +39,13 @@ export default function Salud() {
             <tr key={c.tipo}><td>{TIPOS[c.tipo] || c.tipo}</td><td>{fecha(c.ultima)}</td><td className="mono">{c.archivo}</td>
               <td><span className={`alert ${semaforo(n)}`} style={{ padding: '2px 8px', margin: 0, display: 'inline-block' }}>{n} día(s)</span></td></tr>); })}</tbody>
         </table></div>
-        <p className="muted">Ingresos del AS400 hasta el {d.dato_dt_hasta || '—'} · movilizaciones hasta el {d.dato_mov_hasta || '—'}.</p>
+        <p className="muted">Ingresos de la data del DT hasta el {d.dato_dt_hasta || '—'} · movilizaciones hasta el {d.dato_mov_hasta || '—'}.</p>
       </div>
 
       <div className="grid kpis">
         {['IMPO', 'EXPO'].map((op) => <div key={op} className="card kpi"><div className="l">Con tarifa · {op === 'IMPO' ? 'importación' : 'exportación'} (30 días)</div>
           <div className="v">{pct(cob[op]?.con_tarifa, cob[op]?.total)}</div><div className="s">{fmt(cob[op]?.con_tarifa)} de {fmt(cob[op]?.total)} contenedores · {d.tarifarios_vigentes} tarifarios vigentes</div></div>)}
-        <div className="card kpi"><div className="l">Stand by / faltan datos</div><div className="v">{fmt(d.standby)}</div><div className="s">{fmt(d.pendientes_datos)} con datos incompletos del AS400</div></div>
+        <div className="card kpi"><div className="l">Stand by / faltan datos</div><div className="v">{fmt(d.standby)}</div><div className="s">{fmt(d.pendientes_datos)} con datos incompletos de la data del DT</div></div>
         <div className="card kpi"><div className="l">Liquidaciones por facturar</div><div className="v">{fmt(liq.EMITIDA)}</div><div className="s">{fmt(liq.OBSERVADA)} observadas · {fmt(liq.FACTURADA)} facturadas</div></div>
         <div className="card kpi"><div className="l">Transporte atrasado</div><div className="v" style={{ color: d.transporte_atrasados ? 'var(--err)' : null }}>{fmt(d.transporte_atrasados)}</div><div className="s"><a href="/transporte">Ver en Programación</a> · {fmt(d.vacios_vencidos)} vacíos con sobreestadía vencida</div></div>
         <div className="card kpi"><div className="l">Base de datos</div><div className="v">{d.tamano_base}</div><div className="s">{fmt(d.contenedores)} contenedores · {fmt(d.filas_crudas)} filas crudas por depurar</div></div>

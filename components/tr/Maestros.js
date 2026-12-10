@@ -33,7 +33,7 @@ export default function Maestros({ clientes, direcciones, depositos, zonas, turn
       {err && <div className="alert alto">{err}</div>}
       <div className="card">
         <div className="blhead"><h2 style={{ margin: 0 }}>Direcciones por cliente</h2><span className="muted">{direcciones.length} activas</span></div>
-        <p className="muted" style={{ marginTop: 0 }}>Las nuevas también se crean desde la solicitud. El cliente se identifica por el RUC del AS400.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Las nuevas también se crean desde la solicitud. El cliente se identifica por el RUC de la data del DT.</p>
         {editar && <div className="row" style={{ marginBottom: 10 }}>
           <label className="f">Cliente<SelCliente v={nd.cliente_id} on={(v) => setNd({ ...nd, cliente_id: v })} /></label>
           <label className="f" style={{ flex: 1, minWidth: 220 }}>Dirección<input value={nd.direccion} onChange={(e) => setNd({ ...nd, direccion: e.target.value })} /></label>
@@ -80,7 +80,7 @@ export default function Maestros({ clientes, direcciones, depositos, zonas, turn
 
       {supervisor && <div className="card">
         <h2 style={{ marginTop: 0 }}>Accesos de clientes (portal de transporte)</h2>
-        <p className="muted" style={{ marginTop: 0 }}>El cliente entra con su clave en la misma dirección de la app y solo ve y registra lo suyo (BL a su nombre en el AS400).</p>
+        <p className="muted" style={{ marginTop: 0 }}>El cliente entra con su clave en la misma dirección de la app y solo ve y registra lo suyo (BL a su nombre en la data del DT).</p>
         <div className="row">
           <label className="f">Cliente<SelCliente v={acc.cliente_id} on={(v) => setAcc({ ...acc, cliente_id: v })} /></label>
           <label className="f">Persona<input value={acc.nombre} onChange={(e) => setAcc({ ...acc, nombre: e.target.value })} placeholder="Ej. Solicitante Sodimac" /></label>

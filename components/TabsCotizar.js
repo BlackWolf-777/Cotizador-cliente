@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 // Cotizar se divide por tipo de operación: cada una tiene su propia lógica y requisitos
 const TABS = [
   ['/cotizar', 'Importación', 'Contenedores FCL'],
-  ['/cotizar/exportacion', 'Exportación', 'Por BL, fechas del AS400'],
+  ['/cotizar/exportacion', 'Exportación', 'Por BL, fechas de la data del DT'],
   ['/cotizar/uso-area', 'Uso de área', 'Facturas del puerto, por cliente'],
   ['/carga-suelta', 'Carga suelta', 'Stock, mensual y depósito simple'],
 ];

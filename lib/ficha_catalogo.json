@@ -68,7 +68,7 @@
         "IMPO_FCL",
         "EXPO_FCL"
       ],
-      "ayuda": "Se cobra solo cuando el AS400 marca la mercadería como IQBF (si además es IMO, se cobra lo de IMO)."
+      "ayuda": "Se cobra solo cuando la data del DT marca la mercadería como IQBF (si además es IMO, se cobra lo de IMO)."
     },
     {
       "codigo": "CUADRILLA",
@@ -267,7 +267,7 @@
     {
       "clave": "alias",
       "etiqueta": "Cómo aparece en la Data DT",
-      "ayuda": "Nombres con los que aparece en la Data DT o en el AS400, separados por punto y coma. Sirve para reconocerlo."
+      "ayuda": "Nombres con los que aparece en la Data DT, separados por punto y coma. Sirve para reconocerlo."
     },
     {
       "clave": "operacion",
@@ -303,7 +303,7 @@
     {
       "clave": "mercaderia",
       "etiqueta": "Solo para mercadería (opcional)",
-      "ayuda": "Palabras clave de la mercadería del AS400 separadas por punto y coma (ej. HARINA). Vacío = toda la mercadería. Sirve cuando el cliente tiene tarifas distintas según lo que embarca: se usa la ficha que coincida y, si ninguna, la general."
+      "ayuda": "Palabras clave de la mercadería de la data del DT separadas por punto y coma (ej. HARINA). Vacío = toda la mercadería. Sirve cuando el cliente tiene tarifas distintas según lo que embarca: se usa la ficha que coincida y, si ninguna, la general."
     },
     {
       "clave": "dias_libres",

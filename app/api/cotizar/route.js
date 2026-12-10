@@ -7,7 +7,7 @@ const NOMBRE = { IMPO: 'importación', EXPO: 'exportación' };
 
 // Recibe contenedores y/o BL. Un BL se expande a todos sus contenedores según la data del DT.
 // Si algo no está en la data del DT, no se cotiza: se devuelve "no hay información".
-//   modo:    IMPO | EXPO (pestaña desde la que se cotiza). En EXPO la fecha la pone el AS400 (salida al puerto).
+//   modo:    IMPO | EXPO (pestaña desde la que se cotiza). En EXPO la fecha la pone la data del DT (salida al puerto).
 //   simular: código de un tarifario para ver cómo quedaría con él (no se puede emitir).
 export async function POST(req) {
   const client = await pool.connect();
@@ -55,7 +55,7 @@ export async function POST(req) {
       } catch (e) {
         await client.query('ROLLBACK TO SAVEPOINT c');
         const valido = await q('SELECT core.iso6346_valido($1) v', [o.contenedor]);
-        // Si está en la data del DT (p. ej. sin acuerdo comercial), se muestra con sus datos del AS400
+        // Si está en la data del DT (p. ej. sin acuerdo comercial), se muestra con sus datos de la data del DT
         const dt = await q(`SELECT c.bk, c.bl_padre, c.cliente, c.agencia_aduana, c.tipo_servicio, c.operador_portuario, c.tamano_cnt,
             c.clase_cnt, c.tipo_carga, c.fecha_ingreso_balanza, c.fecha_salida_balanza
           FROM liq.contenedor_dt($1, greatest($2::date, current_date), $3) c WHERE c.contenedor IS NOT NULL`, [o.contenedor, fecha, o.bl]);
@@ -63,7 +63,7 @@ export async function POST(req) {
           sinAcuerdo: /No hay acuerdo comercial/.test(e.message) });
       }
     }
-    // Operaciones directas (no ingresan al DT): del AS400 (stand by) o solo de las facturas del puerto
+    // Operaciones directas (no ingresan al DT): de la data del DT (stand by) o solo de las facturas del puerto
     if (modo) for (const e of lista) {
       const ds = await q('SELECT * FROM liq.operaciones_directas($1) WHERE tipo_servicio = $2', [e, modo]);
       if (!ds.length) continue;

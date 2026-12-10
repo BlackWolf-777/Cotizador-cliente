@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 const TIPOS = {
-  DT: { t: 'Data del DT (AS400)', d: 'Exportación del AS400 tal cual (orden_servicio, BL/BOOKING, contenedor…) o Excel con las columnas de dt.contenedor' },
+  DT: { t: 'Data del DT', d: 'Exportación del sistema del DT tal cual (orden_servicio, BL/BOOKING, contenedor…) o Excel con las columnas de dt.contenedor' },
   MOVILIZACIONES: { t: 'Control Movilizaciones', d: 'Costos adicionales del DT: aforo, SENASA, cuadrilla, montacargas' },
   SERV_ADICIONALES: { t: 'Servicios adicionales (puerto)', d: 'Facturación del puerto (APM/DPW): uso de área, SINI, citas…' },
 };
@@ -92,7 +92,7 @@ export default function Cargador() {
       }
       let r;
       if (tipo === 'DT') {
-        // La data del AS400 es grande: se procesa por bloques para no pasar el límite de tiempo de cada llamada
+        // La data de la data del DT es grande: se procesa por bloques para no pasar el límite de tiempo de cada llamada
         const PROC = 5000;
         for (let i = 0; i < filas.length; i += PROC) {
           const bloque = filas.slice(i, i + PROC);

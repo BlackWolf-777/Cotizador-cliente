@@ -15,7 +15,7 @@ export default async function Exportacion() {
     <>
       <h1>Cotizar exportación</h1>
       <p className="sub">Pega BL (booking) o contenedores. No se elige fecha: la salida al puerto depende de la nave y la ventana de embarque,
-        así que se usan las fechas del AS400 (ingreso al DT y salida al puerto). Si pasa los días libres, se cobra el almacenaje.
+        así que se usan las fechas de la data del DT (ingreso al DT y salida al puerto). Si pasa los días libres, se cobra el almacenaje.
         Si el contenedor sigue en el DT, el cálculo es una proyección al día de hoy y se emite cuando registre la salida.</p>
       <Suspense fallback={<div className="card">Cargando…</div>}><Cotizador modo="EXPO" tarifarios={tarifarios} sugerencias={sugerencias} /></Suspense>
     </>

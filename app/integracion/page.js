@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Integración · Cotizador DT' };
 
 const MAPEO = [
-  ['Nueva operación → elegir registro DT', 'BL o contenedores', 'Se envían tal cual; las características salen de la data del DT / AS400 (no se vuelven a escribir)'],
+  ['Nueva operación → elegir registro DT', 'BL o contenedores', 'Se envían tal cual; las características salen de la data del DT (no se vuelven a escribir)'],
   ['Variables de la operación (clase, tamaño, línea, puerto…)', 'caracteristicas', 'Las devuelve el motor; el sistema de operaciones solo las muestra'],
   ['Match cotización', 'POST /api/v1/cotizar', 'Reemplaza el match: el motor aplica las reglas del acuerdo (cliente o agencia) y la evidencia'],
   ['Conceptos de liquidación', 'servicios[] con categoria DT / ALMACENAJE', 'Con precio, cantidad, código de material y evidencia'],

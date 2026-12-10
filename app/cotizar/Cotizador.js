@@ -16,7 +16,7 @@ const esCnt = (x) => /^[A-Z]{4}\d{7}$/.test(x);
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 
-// modo IMPO: se elige la fecha de retiro. modo EXPO: la fecha la pone el AS400 (salida del DT al puerto).
+// modo IMPO: se elige la fecha de retiro. modo EXPO: la fecha la pone la data del DT (salida del DT al puerto).
 // tarifarios: para "simular con otro tarifario" (ver cómo quedaría; no se puede emitir).
 export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias = [] }) {
   const sp = useSearchParams();
@@ -170,7 +170,7 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
       <div className="card">
         <div className="row" style={{ marginBottom: 10 }}>
           {!expoModo && <label className="f">Fecha de retiro<input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>}
-          {expoModo && <div className="f muted" style={{ fontSize: 13, maxWidth: 360 }}>Sin fecha: se usan el <b>ingreso al DT</b> y la <b>salida al puerto</b> del AS400.
+          {expoModo && <div className="f muted" style={{ fontSize: 13, maxWidth: 360 }}>Sin fecha: se usan el <b>ingreso al DT</b> y la <b>salida al puerto</b> de la data del DT.
             Si el contenedor sigue en el DT, el almacenaje se proyecta al día de hoy.</div>}
           {tarifarios.length > 0 && <label className="f">Simular con otro tarifario (opcional)
             <select value={simular} onChange={(e) => setSimular(e.target.value)}>
@@ -191,7 +191,7 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
 
       {res.length > 0 && (
         <div className="card row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <div><b>{listos}</b> de {res.length} contenedores listos{expoModo ? ' · fechas según el AS400' : ` · retiro ${fmtFecha(fecha)}`}{simular ? ' · SIMULACIÓN' : ''}</div>
+          <div><b>{listos}</b> de {res.length} contenedores listos{expoModo ? ' · fechas según la data del DT' : ` · retiro ${fmtFecha(fecha)}`}{simular ? ' · SIMULACIÓN' : ''}</div>
           <div className="row" style={{ alignItems: 'center' }}>
             <span className="tot">{montos(totalLote, r2(totalLotePen))}</span><span className="muted">total con IGV</span>
             <button className="btn p" onClick={emitirTodo} disabled={!listos || !!simular}>Emitir todo a facturación</button>
@@ -245,7 +245,7 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
   const bloqueada = ['FACTURADA', 'EN_REVISION', 'EMITIDA'].includes(x.activa?.estado);   // solo se re-emite si fue OBSERVADA o se anuló
   const elegido = (l) => sel[x.contenedor]?.[l.item] ?? l.incluido;
   const visibles = c.ls.filter((l) => !l.opcional || elegido(l));
-  // Carga IMO sin clase en el AS400: el ejecutivo elige la clase (obligatorio para emitir)
+  // Carga IMO sin clase en la data del DT: el ejecutivo elige la clase (obligatorio para emitir)
   // Elecciones obligatorias (clase IMO sin dato, rango de peso del bulto): una opción por grupo, requisito para emitir
   const ETQ = { CUADRILLA: 'cuadrilla', MONTACARGA: 'montacargas', MANIPULEO: 'movilización' };
   const etiquetaEleccion = (g) => (g === 'IMO' ? 'Clase IMO según la DAM' : `Peso del bulto (${ETQ[g.split(':')[1]] || g})`);
@@ -324,7 +324,7 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
           {st?.ok || x.activa ? 'Descargar liquidación (PDF)' : 'Descargar pre-liquidación (PDF)'}</button>
         {st?.ok === false && <span className="alert alto" style={{ margin: 0 }}>{st.msg}</span>}
         {x.simulacion && <span className="alert alto" style={{ margin: 0 }}>Simulación: no se puede emitir</span>}
-        {s.en_dt && !st?.ok && <span className="alert medio" style={{ margin: 0 }}>Exportación: se emite cuando el AS400 registre la salida al puerto</span>}
+        {s.en_dt && !st?.ok && <span className="alert medio" style={{ margin: 0 }}>Exportación: se emite cuando la data del DT registre la salida al puerto</span>}
         {faltaEleccion && !st?.ok && <span className="alert alto" style={{ margin: 0 }}>Falta elegir {elecciones.filter((e) => e.elegidas.length !== 1).map((e) => etiquetaEleccion(e.g).toLowerCase()).join(' y ')} para poder emitir</span>}
         <button className="btn p" onClick={onEmitir} disabled={bloqueada || st?.cargando || st?.ok || faltaEleccion || s.en_dt || x.simulacion}>
           {st?.cargando ? 'Emitiendo…' : st?.ok || x.activa?.estado === 'EMITIDA' ? 'Emitida' : x.activa?.estado === 'OBSERVADA' ? 'Emitir corrección' : 'Emitir a facturación'}</button>
@@ -333,7 +333,7 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
   );
 }
 
-// "Solicitado por": cuando el servicio lo pidió otro cliente/agencia que no figura en el AS400 (servicio tercerizado).
+// "Solicitado por": cuando el servicio lo pidió otro cliente/agencia que no figura en la data del DT (servicio tercerizado).
 // Se aplica su tarifa y se le factura. Se guarda por BL y queda quién lo indicó.
 function SolicitadoPor({ bl, items, partes, usuario, onCambio }) {
   const ok = items.find((x) => x.ok);
@@ -388,7 +388,7 @@ function Directa({ x }) {
       <div className="blhead">
         <div><b className="mono" style={{ fontSize: 15 }}>{d.contenedor}</b>{' '}
           <span className="pill expo">{d.tipo_servicio === 'EXPO' ? 'EXPO DIRECTA' : 'IMPO DIRECTA'} · no ingresó al DT</span>{' '}
-          <span className="pill tag">{d.fuente === 'AS400' ? 'según AS400' : 'solo en facturas del puerto'}</span></div>
+          <span className="pill tag">{d.fuente === 'DATA_DT' ? 'según la data del DT' : 'solo en facturas del puerto'}</span></div>
         <div className="tot">{Object.keys(tot).length ? montos(tot.USD || 0, tot.PEN || 0) : '—'}</div>
       </div>
       <div className="meta">
