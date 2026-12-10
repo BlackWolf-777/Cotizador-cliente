@@ -4,7 +4,7 @@ import { cotizarIntegracion, llaveValida } from '@/lib/integracion';
 export const runtime = 'nodejs';
 
 // POST /api/v1/cotizar   (encabezado x-api-key)
-// { "bl": "QGD1984604" }  ó  { "contenedores": ["TLLU7825627"] }  + "fecha_retiro": "2026-12-01" (opcional, por defecto hoy)
+// { "bl": "XIA1989243" }  ó  { "contenedores": ["BMOU4818065"] }  + "fecha_retiro": "2026-12-01" (opcional, por defecto hoy)
 export async function POST(req) {
   const k = llaveValida(req); if (!k.ok) return fail(k.error, k.status);
   try {

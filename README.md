@@ -2,11 +2,13 @@
 
 Soy ejecutivo de servicios logísticos en un depósito temporal del Callao. Este repositorio reúne lo que construí para resolver un problema de mi día a día: **cobrar bien, y a tiempo, cada contenedor que sale del depósito.** La primera fase calcula qué se cobra; la segunda lleva ese cálculo hasta la factura.
 
-**Demo (sin clave, datos ficticios):** https://cotizador-deposito-demo.vercel.app
+**Demo (sin clave, datos ficticios, solo lectura):** https://cotizador-deposito-demo.vercel.app
+
+Entra a **Cotizar**, pulsa **Usar este ejemplo** (o pega hasta 3 contenedores) y mira cómo el sistema arma la liquidación con el acuerdo comercial que corresponde.
 
 ![Cotizar](docs/img/02_cotizar.png)
 
-> Todo lo que ves aquí usa **datos ficticios**: las empresas, los RUC, los contenedores, los BL, las facturas y las tarifas fueron reemplazados. Las datas de ejemplo conservan la forma y el volumen de la operación real, pero ninguna cifra corresponde a una empresa existente.
+> Todo lo que ves aquí usa **datos ficticios**: los clientes (Distribuidora Buenaventura, Importadora Santa Rosa, Comercializadora Los Andes…), las agencias de aduana (Alfa, Beta, Gamma…), los RUC, los números de contenedor, los BL, las facturas y las tarifas fueron reemplazados. Se conservan las líneas navieras, las naves y la forma de la operación, para que la lógica responda como en la realidad, pero ninguna cifra corresponde a una empresa existente.
 
 ---
 
@@ -79,7 +81,7 @@ Para la carga suelta hay un registro de stock por BL. Ahí quedan sus salidas (r
 | Fase | Alcance | Responsable | Estado |
 |---|---|---|---|
 | **1. Diseño y piloto funcional** | Levantamiento del proceso, reglas de cobro, motor de cotización, carga de las tres datas, liquidaciones versionadas con JSON para facturación, carga suelta, acuerdos con cliente y con agencia. Piloto en paralelo a la operación. | Hernán Reyes | Completada |
-| **2. De la liquidación a la factura** | Circuito con facturación (revisión, observaciones, emisión con XML), perfiles, bitácora, reportes, ficha estándar de acuerdos e integración con el sistema de operaciones. | Hernán Reyes | En curso |
+| **2. De la liquidación a la factura** | Circuito con facturación (revisión, observaciones, emisión con XML), perfiles, bitácora, reportes, ficha estándar de acuerdos, exportación, transporte, uso de área e integración con el sistema de operaciones. | Hernán Reyes | Completada |
 | **3. Puesta en producción** | Infraestructura de la empresa, conexión directa a los sistemas de origen, inicio de sesión corporativo y envío de comprobantes a SUNAT. | Área de TI | Pendiente |
 
 Este repositorio muestra las **fases 1 y 2** con datos ficticios.
@@ -125,17 +127,18 @@ flowchart LR
 
 ### La demo pública
 
-La demo usa su propia base con datos ficticios y **se restaura sola todos los días**. Puedes probar todo: cotizar, emitir, facturar, registrar salidas.
+La demo usa su propia base con **datos ficticios**: 14 acuerdos comerciales (clientes y agencias de aduana), 24 tarifarios, más de 60 clientes y unos 780 contenedores de importación y exportación, más carga suelta, transporte y liquidaciones ya emitidas y facturadas.
 
-Para que nadie pueda dañarla:
-- **La carga de archivos está desactivada.**
-- **Cada visitante tiene un límite** de tamaño de lo que envía y de operaciones por minuto.
-- **La aplicación se conecta con un usuario que no puede modificar la estructura de la base** ni las tarifas.
-- **Hay topes de registros por día.**
-- **El navegador recibe cabeceras de seguridad** (por ejemplo, contra que la página se incruste en otro sitio).
-- **La ficha de acuerdo se revisa completa, pero no se guarda,** y los códigos de facturación son de solo lectura: los tarifarios de ejemplo no cambian.
+**Qué puedes hacer:**
+- Cotizar **hasta 3 contenedores por consulta** (pega contenedores o BL, o usa uno de los ejemplos que propone la pantalla).
+- Recorrer todas las pantallas cambiando el perfil en la barra lateral: **Ejecutivo** (cotiza), **Facturación** (bandeja, prefactura, factura con XML), **Supervisor** (tarifarios, ficha de acuerdo, integración).
+- Simular la liquidación mensual de carga suelta y el uso de área, y descargar el PDF de una liquidación.
 
-Para probar el circuito completo, cambia el perfil en la barra lateral: como **Ejecutivo** cotizas y emites; como **Facturación** revisas, observas y emites la factura con su XML; como **Consulta** ves los reportes.
+**Qué no se puede hacer:** nada se guarda. La demo es **de solo lectura**: emitir, facturar, cargar datas o tarifarios muestra un aviso y no cambia nada.
+
+**Cómo está protegida (dos capas independientes):**
+1. **La aplicación** (modo demo): sin inicio de sesión; solo acepta consultas de lectura (cotizar, simular, generar PDF); cualquier otra escritura se rechaza; limita el tamaño de lo que se envía y las consultas por minuto de cada visitante; desactiva el portal de clientes y la API de integración; envía cabeceras de seguridad (por ejemplo, contra que la página se incruste en otro sitio).
+2. **La base de datos:** la aplicación se conecta con un usuario que **solo puede leer**. Sus transacciones son de solo lectura, no tiene permiso para insertar, modificar ni borrar en ninguna tabla, no puede crear objetos y tiene límites de tiempo y de conexiones. Aunque alguien se saltara la aplicación, la base no le dejaría cambiar nada.
 
 ### Ejecutarlo en tu equipo
 
@@ -144,21 +147,21 @@ Requisitos: Node.js 20 o superior y PostgreSQL 15 o superior.
 ```bash
 git clone https://github.com/BlackWolf-777/Cotizador-cliente.git
 cd Cotizador-cliente
-cp .env.example .env.local        # completa DATABASE_URL
 createdb cotizador
-DATABASE_URL=postgresql://usuario:clave@localhost:5432/cotizador ./scripts/crear_bd_demo.sh
-npm install
-npm run dev                        # http://localhost:3000
+DATABASE_URL=postgresql://usuario:clave@localhost:5432/cotizador DEMO_LECTOR_CLAVE=una-clave ./scripts/crear_bd_demo.sh
+cp .env.example .env.local   # DATABASE_URL=postgresql://demo_lector:una-clave@localhost:5432/cotizador y DEMO_MODE=1
+npm ci
+npm run dev                  # http://localhost:3000
 ```
-
-En `datos_demo/` están las tres datas de ejemplo en su formato original, para probar **Cargar datos** en local.
 
 ```
 app/            pantallas y API
-components/     navegación y editor de líneas de liquidación
-db/             esquema (con el motor de cotización) y datos de demostración
-datos_demo/     las tres datas de entrada, de ejemplo
-scripts/        plantillas de Excel y utilidades
+components/     navegación, perfil y editor de líneas de liquidación
+lib/            conexión, PDF, factura electrónica (UBL) y modo demo
+db/demo.sql     estructura completa (con el motor de cotización en SQL) y datos ficticios
+db/protecciones_demo.sql   usuario de solo lectura de la demo
+scripts/        creación de la base de la demo
+proxy.js        reglas de acceso y límites del modo demo
 ```
 
 ---

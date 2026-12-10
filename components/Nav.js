@@ -8,6 +8,8 @@ const ITEMS = [
   ['/facturacion', 'Facturación', TODOS], ['/historial', 'Historial', TODOS], ['/reportes', 'Reportes', TODOS],
   ['/tarifario', 'Tarifario', TODOS], ['/cargar', 'Cargar datos', ['EJECUTIVO', 'SUPERVISOR']],
   ['/integracion', 'Integración', ['SUPERVISOR', 'CONSULTA', 'EJECUTIVO']],
+  ['/transporte', 'Transporte', ['EJECUTIVO', 'SUPERVISOR', 'CONSULTA', 'TRANSPORTE']],
+  ['/salud', 'Salud del sistema', TODOS],
 ];
 export default function Nav({ perfil = 'EJECUTIVO', pendientes = 0 }) {
   const p = usePathname();

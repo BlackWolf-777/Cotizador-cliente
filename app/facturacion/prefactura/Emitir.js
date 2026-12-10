@@ -1,12 +1,12 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { usd } from '@/lib/format';
+import { money } from '@/lib/format';
 
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
 
 // Emisión de la factura electrónica: arma el XML UBL 2.1 (lo que se envía a SUNAT) y registra la factura
-export default function Emitir({ ids, sugerido, ruc, total }) {
+export default function Emitir({ ids, sugerido, ruc, total, moneda = 'USD' }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [f, setF] = useState({ serie: sugerido.split('-')[0], numero: sugerido, fecha: hoy(), dias_credito: 30 });
@@ -14,16 +14,16 @@ export default function Emitir({ ids, sugerido, ruc, total }) {
   async function emitir() {
     setSt({ cargando: true });
     const r = await fetch('/api/facturacion', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ accion: 'emitir', ids, ...f }) }).then((x) => x.json());
+      body: JSON.stringify({ accion: 'emitir', ids, moneda, ...f }) }).then((x) => x.json());
     if (r.error) setSt({ error: r.error }); else router.push(`/facturacion/prefactura?factura=${r.factura_id}`);
   }
   return (
     <div className="card bl no-print">
       {!abierto ? <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <span>Revisa la pre-factura. Si está conforme, emítela: se genera la factura electrónica y su XML para SUNAT.</span>
+        <span>Revisa la pre-factura{moneda === 'PEN' ? ' en soles' : ''}. Si está conforme, emítela: se genera la factura electrónica y su XML para SUNAT.</span>
         <button className="btn p" disabled={!ruc} onClick={() => setAbierto(true)}>Emitir factura electrónica</button>
       </div> : <>
-        <h2>Emitir factura electrónica · {usd(total)}</h2>
+        <h2>Emitir factura electrónica · {money(total, moneda)}</h2>
         <div className="row">
           <label className="f">Serie<input value={f.serie} style={{ width: 80 }} onChange={(e) => setF({ ...f, serie: e.target.value.toUpperCase(), numero: '' })} /></label>
           <label className="f">Número (vacío = siguiente)<input value={f.numero} onChange={(e) => setF({ ...f, numero: e.target.value.toUpperCase() })} placeholder={`${f.serie}-00000001`} /></label>

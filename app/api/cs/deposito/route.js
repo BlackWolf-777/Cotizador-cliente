@@ -1,3 +1,4 @@
+import { usuarioDe } from '@/lib/perfil';
 import { q } from '@/lib/db';
 import { ok, fail } from '@/lib/api';
 import { negar } from '@/lib/perfil';
@@ -5,7 +6,8 @@ import { negar } from '@/lib/perfil';
 // POST {bl, fecha, ajustes, accion: 'cotizar'|'emitir', registrar_salida, usuario}
 export async function POST(req) {
   try {
-    const { bl, fecha = null, ajustes = {}, accion = 'cotizar', registrar_salida = true, usuario = null } = await req.json();
+    const { bl, fecha = null, ajustes = {}, accion = 'cotizar', registrar_salida = true } = await req.json();
+    const usuario = usuarioDe(req);
     if (accion === 'emitir') {
       const n = negar(req, 'emitir'); if (n) return fail(n, 403);
       const [r] = await q('SELECT * FROM cs.emitir_deposito($1, $2::date, $3::jsonb, $4, $5, $6)',

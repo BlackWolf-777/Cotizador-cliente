@@ -5,17 +5,16 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "test": "node scripts/pruebas/regresion.mjs"
   },
   "dependencies": {
-    "next": "15.5.29",
+    "next": "16.5.1",
     "papaparse": "5.4.1",
+    "pdf-lib": "1.17.1",
     "pg": "8.13.1",
     "react": "19.1.10",
     "react-dom": "19.1.10",
-    "xlsx": "0.18.5"
-  },
-  "engines": {
-    "node": "22.x"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

@@ -19,13 +19,14 @@ export async function GET(_req, { params }) {
     tipo_parte: CAT.tipo_parte.find((x) => x.codigo === t.tipo_parte)?.etiqueta, razon_social: t.razon_social, ruc: t.ruc ? String(t.ruc) : null,
     nombre_corto: t.nombre_corto, alias: (t.alias || []).join('; '), operacion: etiquetaOperacion(t.operacion), nombre: t.nombre,
     vigente_desde: t.vigente_desde ?? null, vigente_hasta: t.vigente_hasta, dias_libres: t.dias_libres, umbral_kg: t.umbral_kg != null ? Number(t.umbral_kg) : null,
-    codigo: t.codigo, documento: t.documento, negociado_por: null, notas: t.notas,
+    terminal: CAT.terminal.find((x) => x.codigo === (t.terminal || 'CALLAO'))?.etiqueta, mercaderia: (t.mercaderia || []).join('; ') || null, codigo: t.codigo, documento: t.documento, negociado_por: null, notas: t.notas,
   };
   const acuerdo = [['Dato', 'Valor', 'Ayuda'], ...CAT.campos_acuerdo.map((c) => [c.etiqueta + (c.obligatorio ? ' *' : ''), val[c.clave] ?? null, c.ayuda])];
   const conceptos = [CAT.columnas_conceptos.map((c) => c.etiqueta), ...reglas.map((r) => [
     r.codigo_rubro, r.concepto, etiquetaDisparador(r.disparador), Number(r.monto),
     CAT.unidad.find((u) => u.codigo === r.unidad)?.etiqueta ?? r.unidad, r.puerto, r.tipo_carga, r.tamano, r.grupo_imo, r.unidad_negocio,
-    r.removible ? 'SI' : 'NO', r.pendiente])];
+    r.removible ? 'SI' : 'NO', r.linea ?? 'TODAS', CAT.rango_tipo.find((x) => x.codigo === r.rango_tipo)?.etiqueta ?? null,
+    r.rango_desde != null ? Number(r.rango_desde) : null, r.rango_hasta != null ? Number(r.rango_hasta) : null, r.pendiente])];
   const periodos = [CAT.columnas_periodos.map((c) => c.etiqueta), ...per.map((p) => [p.periodo, p.dia_desde, p.dia_hasta, p.codigo_rubro, Number(p.tarifa_menor), Number(p.tarifa_mayor)])];
   const instr = [['Ficha de acuerdo comercial (exportada del cotizador)'], [''],
     ['Para registrar una nueva vigencia: cambia "Vigente desde", borra el "Código" y ajusta los montos. Al subirla, el tarifario anterior se cierra solo.'],

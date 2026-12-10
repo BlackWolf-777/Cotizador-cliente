@@ -43,7 +43,7 @@ export default function Mensual() {
       <div className="card row" style={{ justifyContent: 'space-between' }}>
         <div className="row">
           <label className="f">Mes a liquidar<input type="month" value={mes} onChange={(e) => e.target.value && setMes(e.target.value)} /></label>
-          <span className="muted" style={{ alignSelf: 'center' }}>Cliente: Importadora Andina S.A.C.</span>
+          <span className="muted" style={{ alignSelf: 'center' }}>Cliente: {d?.json?.cliente?.razon_social || '…'}</span>
         </div>
         <label className="f">Tu nombre (queda en la liquidación)<input value={usuario}
           onChange={(e) => { setUsuario(e.target.value); try { localStorage.setItem('usuario', e.target.value); } catch {} }} placeholder="Ej. Ana Torres" /></label>

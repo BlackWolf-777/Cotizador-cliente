@@ -6,7 +6,7 @@ import { PERFILES } from '@/lib/perfil';
 const setCookie = (k, v) => { document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=31536000; samesite=lax`; };
 
 // Selector de perfil del piloto (sin contraseña). Luego lo reemplaza el inicio de sesión corporativo.
-export default function Perfil({ perfil }) {
+export default function Perfil({ perfil, demo = false }) {
   const router = useRouter();
   const [usuario, setUsuario] = useState('');
   useEffect(() => {
@@ -20,16 +20,16 @@ export default function Perfil({ perfil }) {
   }, []);
   return (
     <div className="perfil">
-      <label className="f">Perfil (piloto)
+      <label className="f">{demo ? 'Perfil (prueba cada uno)' : 'Perfil (piloto)'}
         <select value={perfil} onChange={(e) => { setCookie('perfil', e.target.value); router.refresh(); }}>
           {Object.entries(PERFILES).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}
         </select></label>
-      <label className="f">Tu nombre
-        <input value={usuario} placeholder="Ej. Ana Torres" onChange={(e) => {
+      {!demo && <label className="f">Tu nombre (obligatorio)
+        <input value={usuario} placeholder="Nombre y apellido" style={usuario.trim() ? null : { borderColor: 'var(--err)' }} onChange={(e) => {
           setUsuario(e.target.value); setCookie('usuario', e.target.value);
           try { localStorage.setItem('usuario', e.target.value); } catch {}
-        }} /></label>
-      <small className="muted">{PERFILES[perfil].desc}. Sin contraseña mientras dura el piloto.</small>
+        }} onBlur={() => router.refresh()} /></label>}
+      <small className="muted">{PERFILES[perfil].desc}.{demo ? ' Cambia de perfil para ver cada pantalla como la ve cada área.' : ' Sin contraseña mientras dura el piloto.'}</small>
     </div>
   );
 }

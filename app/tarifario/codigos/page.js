@@ -15,7 +15,7 @@ export default async function Page() {
       <p className="muted" style={{ margin: '0 0 6px' }}><Link href="/tarifario">← Tarifario</Link></p>
       <h1>Códigos de facturación</h1>
       <p className="sub">Cada rubro del tarifario se liga al código de material con que se factura. El ejecutivo no lo ve ni lo escribe:
-        la prefactura, el XML para SUNAT y la integración con el ERP lo toman de aquí. La categoría ordena los servicios por área (por ejemplo, transporte).</p>
+        la prefactura, el XML para SUNAT y la integración con el sistema de operaciones lo toman de aquí. La categoría ordena los servicios por área (por ejemplo, transporte).</p>
       <Codigos filas={JSON.parse(JSON.stringify(filas))} editable={puede(perfil, 'facturar')} />
     </>
   );

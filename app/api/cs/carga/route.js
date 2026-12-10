@@ -1,3 +1,4 @@
+import { usuarioDe } from '@/lib/perfil';
 import { q } from '@/lib/db';
 import { ok, fail } from '@/lib/api';
 
@@ -25,7 +26,7 @@ export async function GET(req) {
 export async function POST(req) {
   try {
     const b = await req.json();
-    const u = b.usuario || null;
+    const u = usuarioDe(req);
     if (b.accion === 'ingreso') {
       const [r] = await q('SELECT cs.registrar_ingreso($1::jsonb, $2) AS id', [JSON.stringify(b.datos || {}), u]);
       return ok(r);

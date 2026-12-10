@@ -76,7 +76,7 @@ export default function Stock() {
             <input type="checkbox" checked={form.cobra_almacenaje} onChange={set('cobra_almacenaje')} /> Cobrar almacenaje mensual</label>
         </div>
         <div className="row" style={{ marginBottom: 10 }}>
-          <label className="f">BL / carta porte *<input value={form.bl} onChange={set('bl')} placeholder="BLX0001234.1 o CRT-ANDES-07" /></label>
+          <label className="f">BL / carta porte *<input value={form.bl} onChange={set('bl')} placeholder="CVR0108888.1 o CRT-TONCONI-13" /></label>
           <label className="f">Fecha de ingreso<input type="date" value={form.fecha_ingreso} onChange={set('fecha_ingreso')} /></label>
           <label className="f">Nave<input value={form.nave} onChange={set('nave')} /></label>
           <label className="f">O/S<input value={form.orden_servicio} onChange={set('orden_servicio')} style={{ width: 110 }} /></label>

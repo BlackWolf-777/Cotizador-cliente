@@ -44,7 +44,7 @@ export default function Codigos({ filas, editable }) {
         <thead><tr><th>Rubro</th><th>Puerto</th><th>Código de material</th><th>Descripción en la factura</th><th>Categoría</th><th className="n">Reglas que lo usan</th></tr></thead>
         <tbody>{f.map((r, i) => <tr key={r.rubro + r.puerto} style={!r.codigo_material ? { background: 'var(--warn-bg)' } : undefined}>
           <td className="mono">{r.rubro}</td><td>{r.puerto}</td>
-          <td>{editable ? <input value={r.codigo_material || ''} onChange={(e) => poner(i, 'codigo_material', e.target.value)} placeholder="ej. 900130" style={{ width: 110 }} /> : <span className="mono">{r.codigo_material || '—'}</span>}</td>
+          <td>{editable ? <input value={r.codigo_material || ''} onChange={(e) => poner(i, 'codigo_material', e.target.value)} placeholder="ej. 541811" style={{ width: 110 }} /> : <span className="mono">{r.codigo_material || '—'}</span>}</td>
           <td>{editable ? <input value={r.descripcion || ''} onChange={(e) => poner(i, 'descripcion', e.target.value)} style={{ width: '100%', minWidth: 260 }} /> : r.descripcion}</td>
           <td>{editable ? <select value={r.categoria} onChange={(e) => poner(i, 'categoria', e.target.value)}>{CATS.map((c) => <option key={c}>{c}</option>)}</select> : r.categoria}</td>
           <td className="n">{r.reglas}</td></tr>)}</tbody></table></div>

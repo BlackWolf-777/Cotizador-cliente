@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { q } from '@/lib/db';
-import { usd, fecha } from '@/lib/format';
+import { usd, money, fecha } from '@/lib/format';
 import { codigoLq } from '@/lib/liq';
 import { filtros } from '@/lib/reportes';
 
@@ -26,7 +26,11 @@ export default async function Reportes({ searchParams }) {
       round(avg(dias_atencion), 1) atencion, percentile_cont(0.5) WITHIN GROUP (ORDER BY dias_atencion) atencion_med,
       round(100.0 * count(*) FILTER (WHERE dias_atencion <= 2) / nullif(count(dias_atencion), 0)) atencion_2d,
       round(avg(dias_retiro_a_emision) FILTER (WHERE tipo <> 'CS_MENSUAL'), 1) retiro_emision,
-      count(*) FILTER (WHERE veces_observada > 0) observadas_alguna, count(*) FILTER (WHERE estado = 'ANULADA') anuladas
+      count(*) FILTER (WHERE veces_observada > 0) observadas_alguna, count(*) FILTER (WHERE estado = 'ANULADA') anuladas,
+      coalesce(sum(total_pen) FILTER (WHERE estado <> 'ANULADA'), 0) enviado_pen,
+      coalesce(sum(total_facturado_pen) FILTER (WHERE estado <> 'ANULADA'), 0) facturado_pen,
+      coalesce(sum(total_pen) FILTER (WHERE estado IN ('EMITIDA','EN_REVISION','OBSERVADA')), 0) pendiente_pen,
+      count(*) FILTER (WHERE total_pen > 0 AND estado <> 'ANULADA') con_pen
     FROM liq.v_seguimiento WHERE ${W}`, P);
   const est = await q(`SELECT estado, count(*)::int n, sum(total) m FROM liq.v_seguimiento WHERE ${W} GROUP BY 1`, P);
   const porCliente = await q(`SELECT cliente, count(*) FILTER (WHERE estado <> 'ANULADA') n, sum(total) FILTER (WHERE estado <> 'ANULADA') liquidado,
@@ -64,6 +68,8 @@ export default async function Reportes({ searchParams }) {
         <div className="card kpi"><div className="l">Pendiente de facturar</div><div className="v">{usd(k.pendiente)}</div><div className="s">{k.pendientes} liquidaciones · la más antigua {dias(k.mas_antigua)}</div></div>
         <div className="card kpi"><div className="l">Atención de facturación</div><div className="v">{dias(k.atencion)}</div>
           <div className="s">mediana {dias(k.atencion_med)} · {k.atencion_2d ?? '—'}% en 2 días o menos</div></div>
+        {Number(k.con_pen) > 0 && <div className="card kpi"><div className="l">Sobrecostos del puerto en soles</div><div className="v">{money(k.enviado_pen, 'PEN')}</div>
+          <div className="s">{k.con_pen} liquidaciones · facturado {money(k.facturado_pen, 'PEN')} · pendiente {money(k.pendiente_pen, 'PEN')} · van en su propia factura en S/ (no se suman a los USD)</div></div>}
         <div className="card kpi"><div className="l">Del retiro a la liquidación</div><div className="v">{dias(k.retiro_emision)}</div><div className="s">lo que tarda el ejecutivo · {k.observadas_alguna} observadas</div></div>
       </div>
 

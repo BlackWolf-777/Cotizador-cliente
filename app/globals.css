@@ -1,6 +1,6 @@
 :root {
   --bg: #ffffff; --panel: #ffffff; --soft: #f4f8f5; --ink: #1d2b23; --muted: #5f6f66; --line: #dfe8e2;
-  --brand: #0f766e; --brand-dark: #0b5d56; --brand-ink: #ffffff; --brand-soft: #e6f4f2; --accent: #f39200;
+  --brand: #009739; --brand-dark: #00752c; --brand-ink: #ffffff; --brand-soft: #e6f4ea; --accent: #f39200;
   --warn-bg: #fff5e5; --warn: #9a5a00; --err-bg: #fdecec; --err: #b42318; --info-bg: #edf4fb; --info: #1d5a9a;
   --ok-bg: #e6f4ea; --ok: #00752c; --radius: 10px; --shadow: 0 1px 2px rgba(0,60,25,.06), 0 4px 14px rgba(0,60,25,.05);
   color-scheme: light;
@@ -52,6 +52,7 @@ label.f { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-we
 .pill.FACTURADA { background: var(--ok-bg); color: var(--ok); }
 .pill.REEMPLAZADA, .pill.ANULADA { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
 .pill.tag { background: var(--info-bg); color: var(--info); }
+.pill.expo { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
 .alert { padding: 8px 12px; border-radius: 8px; margin: 6px 0; font-size: 13px; }
 .alert.alto { background: var(--err-bg); color: var(--err); }
 .alert.medio { background: var(--warn-bg); color: var(--warn); }
@@ -83,5 +84,3 @@ pre.json { background: var(--soft); border: 1px solid var(--line); border-radius
 .quitar:hover { color: var(--err); background: var(--err-bg); }
 .agregar { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .agregar select { min-width: 280px; }
-
-.demo { margin: 0 10px 14px; padding: 6px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 12px; font-weight: 600; }

@@ -25,7 +25,7 @@ export default async function Tarifario() {
         const rs = reglas.filter((r) => r.tarifario_id === t.id);
         return (
           <div className="card" key={t.id}>
-            <div className="blhead"><h2 style={{ margin: 0 }}>{t.razon_social}{t.tipo_parte === 'AGENCIA' ? ' (agencia de aduana)' : ''} · {t.nombre}</h2>
+            <div className="blhead"><h2 style={{ margin: 0 }}>{t.razon_social}{t.tipo_parte === 'AGENCIA' ? ' (agencia de aduana)' : ''} · {t.nombre}{t.terminal === 'CHANCAY' && <span className="pill tag" style={{ marginLeft: 8 }}>Vía Chancay</span>}</h2>
               <span className="muted">Vigente desde {fecha(t.vigente_desde)}{t.vigente_hasta ? ' hasta ' + fecha(t.vigente_hasta) : ''} · {t.dias_libres} días libres</span></div>
             <p className="muted" style={{ marginTop: 0 }}>Código {t.codigo} · RUC {t.ruc ?? 'pendiente'}{t.documento ? ' · ' + t.documento : ''}
               {t.cargado_por ? ' · cargado por ' + t.cargado_por : ''}{t.archivo ? ' desde ' + t.archivo : ''}

@@ -12,10 +12,11 @@ export async function GET(req) {
       (emitido_en AT TIME ZONE 'America/Lima') "Emitida", emitido_por "Emitida por", dias_retiro_a_emision "Días retiro→emisión",
       veces_observada "Veces observada", observado_motivo "Última observación", factura "Factura", factura_fecha "Fecha factura",
       estado_factura "Estado factura", pagado_en "Cancelada el", total_facturado::float "Total facturado", diferencia::float "Diferencia",
-      dias_atencion "Días de atención", horas_atencion::float "Horas de atención", dias_pendiente "Días pendiente", anulado_motivo "Motivo anulación", origen "Origen"
+      dias_atencion "Días de atención", horas_atencion::float "Horas de atención", dias_pendiente "Días pendiente", anulado_motivo "Motivo anulación", origen "Origen",
+      total_pen::float "Total liquidado S/", total_facturado_pen::float "Total facturado S/", diferencia_pen::float "Diferencia S/"
     FROM liq.v_seguimiento WHERE ${f.where} ORDER BY emitido_en`, f.params);
   const fac = await q(`SELECT f.numero "Factura", f.tipo "Tipo", (SELECT n.numero FROM liq.factura n WHERE n.id = f.referencia_id) "Referencia",
-      f.fecha_emision "Fecha", f.cliente_razon "Cliente", f.cliente_ruc "RUC", f.neto::float "Neto", f.igv::float "IGV", f.total::float "Total",
+      f.fecha_emision "Fecha", f.cliente_razon "Cliente", f.cliente_ruc "RUC", f.moneda "Moneda", f.neto::float "Neto", f.igv::float "IGV", f.total::float "Total",
       f.estado "Estado", f.pagado_en "Cancelada el", f.anulado_motivo "Motivo anulación", f.origen "Origen", f.registrado_por "Registrada por",
       (f.registrado_en AT TIME ZONE 'America/Lima') "Registrada",
       (SELECT string_agg('LQ-' || lpad(fl.liquidacion_id::text, 6, '0'), ', ') FROM liq.factura_liquidacion fl WHERE fl.factura_id = f.id) "Liquidaciones"
@@ -45,7 +46,8 @@ export async function GET(req) {
     ['Historial de liquidaciones y facturación'], ['Periodo de emisión', `${f.desde} a ${f.hasta}`], ['Cliente', f.cliente || 'Todos'],
     ['Incluye pruebas', f.pruebas ? 'Sí' : 'No'], ['Generado', new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' })], [],
     ['Días de atención', 'Fecha de la factura menos fecha de emisión de la liquidación'],
-    ['Diferencia', 'Total facturado menos total liquidado (si una factura agrupa varias liquidaciones, se reparte en proporción)']]), 'Filtros');
+    ['Diferencia', 'Total facturado menos total liquidado (si una factura agrupa varias liquidaciones, se reparte en proporción)'],
+    ['Montos', 'En USD; los sobrecostos del puerto facturados en soles van en las columnas "S/" y en su propia factura en PEN']]), 'Filtros');
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   return new Response(buf, { headers: {
     'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

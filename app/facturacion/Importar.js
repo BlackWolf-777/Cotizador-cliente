@@ -2,11 +2,12 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
-import { usd } from '@/lib/format';
+import { money } from '@/lib/format';
 
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
 const COLS = { liquidacion: ['LIQUIDACION', 'LQ', 'IDLIQUIDACION'], factura: ['FACTURA', 'SERIENUMERO', 'COMPROBANTE', 'NUMERO'],
-  fecha: ['FECHA', 'FECHAEMISION', 'EMISION'], total: ['TOTAL', 'IMPORTE', 'MONTO', 'TOTALFACTURADO'] };
+  fecha: ['FECHA', 'FECHAEMISION', 'EMISION'], total: ['TOTAL', 'IMPORTE', 'MONTO', 'TOTALFACTURADO'], moneda: ['MONEDA', 'DIVISA'] };
+const monedaDe = (v) => (/^(PEN|S|SOL)/i.test(String(v ?? '').trim()) ? 'PEN' : 'USD');
 const fechaISO = (v) => {
   if (!v) return null;
   if (v instanceof Date) return new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -30,7 +31,8 @@ export default function Importar() {
     const mapa = {};
     for (const k of Object.keys(raw[0])) for (const [c, nombres] of Object.entries(COLS)) if (!mapa[c] && nombres.includes(norm(k))) mapa[c] = k;
     if (!mapa.liquidacion || !mapa.factura) { setErr('Faltan las columnas LIQUIDACION y FACTURA.'); return; }
-    setFilas(raw.map((r) => ({ liquidacion: r[mapa.liquidacion], factura: r[mapa.factura], fecha: fechaISO(r[mapa.fecha]), total: mapa.total ? r[mapa.total] : null }))
+    setFilas(raw.map((r) => ({ liquidacion: r[mapa.liquidacion], factura: r[mapa.factura], fecha: fechaISO(r[mapa.fecha]), total: mapa.total ? r[mapa.total] : null,
+      moneda: mapa.moneda ? monedaDe(r[mapa.moneda]) : 'USD' }))
       .filter((r) => r.liquidacion && r.factura));
   }
   async function importar() {
@@ -39,7 +41,7 @@ export default function Importar() {
     if (r.error) setErr(r.error); else { setRes(r.resultado); router.refresh(); }
   }
   const plantilla = () => {
-    const ws = XLSX.utils.aoa_to_sheet([['LIQUIDACION', 'FACTURA', 'FECHA', 'TOTAL'], ['LQ-000123', 'F001-000456', '30/11/2026', 1303.9]]);
+    const ws = XLSX.utils.aoa_to_sheet([['LIQUIDACION', 'FACTURA', 'FECHA', 'TOTAL', 'MONEDA'], ['LQ-000123', 'F001-000456', '30/11/2026', 1303.9, 'USD'], ['LQ-000123', 'F001-000457', '30/11/2026', 1382.02, 'PEN']]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Facturas'); XLSX.writeFile(wb, 'RETORNO_FACTURAS_TI.xlsx');
   };
 
@@ -47,12 +49,13 @@ export default function Importar() {
     <div className="card">
       <h2>Importar facturas emitidas por la app de TI</h2>
       <p className="muted" style={{ marginTop: 0 }}>Es el camino de vuelta: cuando la app de TI emite el comprobante ante SUNAT, devuelve un archivo con una fila por liquidación.
-        Las filas con el mismo número de factura se agrupan en una sola factura. Si el total difiere de lo liquidado, la diferencia queda en el reporte.</p>
+        Las filas con el mismo número de factura se agrupan en una sola factura. Si el total difiere de lo liquidado, la diferencia queda en el reporte.
+        Una liquidación con sobrecostos del puerto en soles lleva 2 filas: una con su factura en USD y otra con su factura en PEN (columna MONEDA).</p>
       <div className="row"><input type="file" accept=".xlsx,.xls,.csv" onChange={leer} /><button className="btn" onClick={plantilla}>Descargar formato de retorno</button></div>
       {err && <div className="alert alto">{err}</div>}
       {filas && !res && <>
-        <table style={{ marginTop: 12 }}><thead><tr><th>Liquidación</th><th>Factura</th><th>Fecha</th><th className="n">Total</th></tr></thead>
-          <tbody>{filas.slice(0, 50).map((f, i) => <tr key={i}><td className="mono">{String(f.liquidacion)}</td><td className="mono">{f.factura}</td><td>{f.fecha || 'hoy'}</td><td className="n">{f.total != null ? usd(f.total) : 'lo liquidado'}</td></tr>)}</tbody></table>
+        <table style={{ marginTop: 12 }}><thead><tr><th>Liquidación</th><th>Factura</th><th>Fecha</th><th>Moneda</th><th className="n">Total</th></tr></thead>
+          <tbody>{filas.slice(0, 50).map((f, i) => <tr key={i}><td className="mono">{String(f.liquidacion)}</td><td className="mono">{f.factura}</td><td>{f.fecha || 'hoy'}</td><td>{f.moneda}</td><td className="n">{f.total != null ? money(f.total, f.moneda) : 'lo liquidado'}</td></tr>)}</tbody></table>
         {filas.length > 50 && <p className="muted">… y {filas.length - 50} filas más.</p>}
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}><button className="btn p" onClick={importar} disabled={!filas.length}>Registrar {filas.length} fila(s)</button></div>
       </>}
