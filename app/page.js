@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { q } from '@/lib/db';
+import { q, errorMsg } from '@/lib/db';
 import { usd, fecha, fechaHora } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -17,9 +17,9 @@ export default async function Inicio() {
       FROM liq.v_contenedor_pendiente GROUP BY bl ORDER BY min(fecha_ingreso_balanza) LIMIT 10`);
     alertas = await q(`SELECT * FROM liq.v_contenedor_pendiente WHERE dias_en_deposito >= 25 ORDER BY dias_en_deposito DESC LIMIT 8`);
     cargas = await q(`SELECT DISTINCT ON (tipo) tipo, archivo, aceptadas, rechazadas, creado_en FROM ops.importacion ORDER BY tipo, creado_en DESC`);
-  } catch (e) { err = e.message; }
+  } catch (e) { err = errorMsg(e); }
 
-  if (err) return (<><h1>Inicio</h1><div className="alert alto">No hay conexión con la base de datos: {err}</div></>);
+  if (err) return (<><h1>Inicio</h1><div className="alert alto">{err}</div></>);
 
   return (
     <>
