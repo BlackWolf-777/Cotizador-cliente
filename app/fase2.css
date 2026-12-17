@@ -102,3 +102,22 @@ a.btn:hover { text-decoration: none; }
 /* Demo pública */
 .demo-sug { border-left: 4px solid #103f6e; }
 .demo-banner { margin-bottom: 12px; }
+
+/* Módulo Comercial */
+.grid-com { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.grid-com label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.grid-com input:disabled { background: var(--soft); color: var(--ink); }
+.com-tabla td { vertical-align: top; padding-top: 6px; padding-bottom: 6px; }
+.com-tabla select { padding: 5px 4px; font-size: 12px; }
+.com-tabla th, .com-tabla td { padding-left: 4px; padding-right: 4px; }
+.com-disp { width: 160px; }
+.com-mini { width: 74px; }
+.com-unidad { width: 100px; }
+.com-tabla input { padding: 5px 6px; font-size: 12px; }
+.com-rubro { width: 52px; }
+.com-concepto { width: 230px; }
+.com-monto { width: 84px; text-align: right; }
+tr.com-cambio { background: var(--warn-bg); }
+tr.com-nuevo { background: var(--ok-bg); }
+tr.com-err { background: var(--err-bg); }
+.com-asig { font-size: 13px; padding: 3px 6px; max-width: 150px; }

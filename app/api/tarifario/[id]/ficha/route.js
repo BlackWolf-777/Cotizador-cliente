@@ -24,9 +24,9 @@ export async function GET(_req, { params }) {
   const acuerdo = [['Dato', 'Valor', 'Ayuda'], ...CAT.campos_acuerdo.map((c) => [c.etiqueta + (c.obligatorio ? ' *' : ''), val[c.clave] ?? null, c.ayuda])];
   const conceptos = [CAT.columnas_conceptos.map((c) => c.etiqueta), ...reglas.map((r) => [
     r.codigo_rubro, r.concepto, etiquetaDisparador(r.disparador), Number(r.monto),
-    CAT.unidad.find((u) => u.codigo === r.unidad)?.etiqueta ?? r.unidad, r.puerto, r.tipo_carga, r.tamano, r.grupo_imo, r.unidad_negocio,
+    CAT.unidad.find((u) => u.codigo === r.unidad)?.etiqueta ?? r.unidad, r.puerto, r.tipo_carga, r.tamano, CAT.clase_cnt.find((x) => x.codigo === r.clase_cnt)?.etiqueta ?? r.clase_cnt, r.grupo_imo, r.unidad_negocio,
     r.removible ? 'SI' : 'NO', r.linea ?? 'TODAS', CAT.rango_tipo.find((x) => x.codigo === r.rango_tipo)?.etiqueta ?? null,
-    r.rango_desde != null ? Number(r.rango_desde) : null, r.rango_hasta != null ? Number(r.rango_hasta) : null, r.pendiente])];
+    r.rango_desde != null ? Number(r.rango_desde) : null, r.rango_hasta != null ? Number(r.rango_hasta) : null, r.escenario, r.pendiente])];
   const periodos = [CAT.columnas_periodos.map((c) => c.etiqueta), ...per.map((p) => [p.periodo, p.dia_desde, p.dia_hasta, p.codigo_rubro, Number(p.tarifa_menor), Number(p.tarifa_mayor)])];
   const instr = [['Ficha de acuerdo comercial (exportada del cotizador)'], [''],
     ['Para registrar una nueva vigencia: cambia "Vigente desde", borra el "Código" y ajusta los montos. Al subirla, el tarifario anterior se cierra solo.'],

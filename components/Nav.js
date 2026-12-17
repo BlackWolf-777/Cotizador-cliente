@@ -2,10 +2,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const TODOS = ['EJECUTIVO', 'FACTURACION', 'SUPERVISOR', 'CONSULTA'];
+const TODOS = ['EJECUTIVO', 'FACTURACION', 'SUPERVISOR', 'CONSULTA', 'COMERCIAL'];
 const ITEMS = [
   ['/', 'Inicio', TODOS], ['/cotizar', 'Cotizar', ['EJECUTIVO', 'SUPERVISOR', 'CONSULTA']],
   ['/facturacion', 'Facturación', TODOS], ['/historial', 'Historial', TODOS], ['/reportes', 'Reportes', TODOS],
+  ['/comercial', 'Comercial', ['COMERCIAL', 'SUPERVISOR', 'CONSULTA']],
   ['/tarifario', 'Tarifario', TODOS], ['/cargar', 'Cargar datos', ['EJECUTIVO', 'SUPERVISOR']],
   ['/integracion', 'Integración', ['SUPERVISOR', 'CONSULTA', 'EJECUTIVO']],
   ['/transporte', 'Transporte', ['EJECUTIVO', 'SUPERVISOR', 'CONSULTA', 'TRANSPORTE']],

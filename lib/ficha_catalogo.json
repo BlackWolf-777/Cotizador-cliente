@@ -208,6 +208,10 @@
     {
       "codigo": "PORCENTAJE",
       "etiqueta": "% del total"
+    },
+    {
+      "codigo": "PCT_REFACT",
+      "etiqueta": "% de lo refacturado"
     }
   ],
   "puerto": [
@@ -372,12 +376,19 @@
     {
       "clave": "tipo_carga",
       "etiqueta": "Tipo de carga",
-      "lista": "tipo_carga"
+      "lista": "tipo_carga",
+      "ayuda": "Con escenario de precio: IMO = solo si la carga es peligrosa (IMO, también la que marque el ejecutivo); DRY = carga no peligrosa."
     },
     {
       "clave": "tamano",
       "etiqueta": "Tamaño",
       "lista": "tamano"
+    },
+    {
+      "clave": "clase_cnt",
+      "etiqueta": "Clase de contenedor",
+      "lista": "clase_cnt",
+      "ayuda": "TODOS (o vacío) si aplica a cualquier contenedor. \"Solo isotanque (TK)\" / \"Todo menos isotanque\" cuando el precio cambia si es isotanque."
     },
     {
       "clave": "grupo_imo",
@@ -415,6 +426,11 @@
       "clave": "rango_hasta",
       "etiqueta": "Rango hasta",
       "ayuda": "Vacío = sin tope (ej. 'desde el día 6 en adelante' o 'más de 25 kg')."
+    },
+    {
+      "clave": "escenario",
+      "etiqueta": "Escenario de precio",
+      "ayuda": "Solo si el precio cambia según un escenario que la data no distingue (ej. \"Retiro vía el depósito\" / \"Retiro otros terminales\"). El ejecutivo elige el escenario al cotizar. Vacío = se cobra siempre."
     },
     {
       "clave": "pendiente",
@@ -483,6 +499,28 @@
     {
       "codigo": "CHANCAY",
       "etiqueta": "Chancay"
+    }
+  ],
+  "clase_cnt": [
+    {
+      "codigo": "TODOS",
+      "etiqueta": "TODOS"
+    },
+    {
+      "codigo": "TK",
+      "etiqueta": "Solo isotanque (TK)"
+    },
+    {
+      "codigo": "NO_TK",
+      "etiqueta": "Todo menos isotanque"
+    },
+    {
+      "codigo": "HC",
+      "etiqueta": "Solo alto cubicaje (HC)"
+    },
+    {
+      "codigo": "RH",
+      "etiqueta": "Solo reefer (RH)"
     }
   ]
 }

@@ -28,6 +28,7 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
   const [res, setRes] = useState([]);
   const [sel, setSel] = useState({});        // { cnt: { item: bool } }
   const [cant, setCant] = useState({});      // { cnt: { item: n } }
+  const [mto, setMto] = useState({});        // { cnt: { item: monto } } adicionales manuales sin monto en el acuerdo (recargo domingo/feriado)
   const [estado, setEstado] = useState({});  // { cnt: {ok,msg,id} }
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState(null);
@@ -39,6 +40,12 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
   const lista = useMemo(() => extraer(texto), [texto]);
   const partes = useMemo(() => [...new Map(tarifarios.map((t) => [t.cliente_id, { id: t.cliente_id, nombre: t.cliente }])).values()], [tarifarios]);
   const nCnt = lista.filter(esCnt).length;
+
+  // Deja la pantalla lista para otro contenedor: borra el texto, el resultado y lo elegido (la fecha y el nombre se mantienen)
+  function limpiar() {
+    setTexto(''); setRes([]); setSel({}); setCant({}); setMto({}); setEstado({}); setAviso(null); setSimular('');
+    try { if (window.location.search) window.history.replaceState(null, '', window.location.pathname); } catch {}
+  }
 
   async function cotizar() {
     if (!lista.length) return setAviso({ nivel: 'alto', mensaje: 'No se encontró ningún contenedor ni BL en el texto.' });
@@ -54,16 +61,30 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
         s[x.contenedor] = Object.fromEntries(x.lineas.map((l) => [l.item, l.incluido]));
         c[x.contenedor] = Object.fromEntries(x.lineas.map((l) => [l.item, Number(l.cantidad)]));
       }
-      setSel(s); setCant(c);
+      setSel(s); setCant(c); setMto({});
     } catch (e) { setAviso({ nivel: 'alto', mensaje: e.message }); }
     setCargando(false);
+  }
+
+  // El ejecutivo marca como IMO una carga que la data del DT registró como seca (o deshace su cambio) y se vuelve a cotizar
+  async function cambiarImo(x, imo) {
+    const s = x.json.servicio;
+    const txt = imo ? `¿Marcar ${s.contenedor} como carga peligrosa (IMO)? Queda registrado a tu nombre y se vuelve a cotizar.`
+      : `¿Deshacer el cambio y volver al tipo de carga de la data del DT (${s.tipo_carga_origen || 'DRY'}) en ${s.contenedor}?`;
+    if (!window.confirm(txt)) return;
+    const r = await fetch('/api/contenedor/carga-imo', { method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tipo_servicio: s.tipo_servicio, bl: s.bl, contenedor: s.contenedor, imo }) }).then((y) => y.json());
+    if (r.error) return setAviso({ nivel: 'alto', mensaje: r.error });
+    await cotizar();
   }
 
   function calc(x) {
     const base = x.lineas.map((l) => {
       const va = sel[x.contenedor]?.[l.item] ?? l.incluido;
       const q = l.opcional ? Number(cant[x.contenedor]?.[l.item] ?? l.cantidad) : Number(l.cantidad);
-      return { ...l, va: va && q > 0, q, neto: r2(Number(l.tarifa) * q) };
+      const sinMonto = l.origen === 'MANUAL' && Number(l.tarifa) === 0;   // el ejecutivo indica el monto
+      const tarifa = sinMonto ? Number(mto[x.contenedor]?.[l.item] || 0) : Number(l.tarifa);
+      return { ...l, sinMonto, tarifa, va: va && q > 0, q, neto: r2(tarifa * q) };
     });
     // Porcentaje del total (ej. gastos administrativos 5%): sobre el neto USD de las demás líneas de su unidad de negocio
     const ls = base.map((l) => {
@@ -71,6 +92,11 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
       if (l.unidad === 'PORCENTAJE') {
         pct = Number(l.tarifa);
         neto = r2(base.filter((o) => o.va && o.unidad !== 'PORCENTAJE' && (o.moneda || 'USD') === 'USD' && o.unidad_negocio === l.unidad_negocio)
+          .reduce((a, o) => a + o.neto, 0) * pct / 100);
+      } else if (l.unidad === 'PCT_REFACT') {
+        // % de lo refacturado (ej. 8% de costo financiero): solo sobre los sobrecostos del puerto en USD
+        pct = Number(l.tarifa);
+        neto = r2(base.filter((o) => o.va && o.origen === 'SERV_ADICIONAL' && (o.moneda || 'USD') === 'USD')
           .reduce((a, o) => a + o.neto, 0) * pct / 100);
       }
       const igv = r2(neto * IGV);
@@ -87,12 +113,14 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
   }
 
   function ajustes(x) {
-    const a = { incluir: [], excluir: [], cantidades: {} };
+    const a = { incluir: [], excluir: [], cantidades: {}, tarifas: {} };
     for (const l of x.lineas) {
       const v = sel[x.contenedor]?.[l.item];
       if (l.opcional && v !== undefined && v !== l.incluido) (v ? a.incluir : a.excluir).push(l.item);
       const q = cant[x.contenedor]?.[l.item];
       if (l.opcional && q !== undefined && Number(q) !== Number(l.cantidad)) a.cantidades[l.item] = Number(q);
+      const m = mto[x.contenedor]?.[l.item];
+      if (l.origen === 'MANUAL' && Number(l.tarifa) === 0 && Number(m) > 0) a.tarifas[l.item] = Number(m);
     }
     return a;
   }
@@ -184,7 +212,11 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
           placeholder={'Pega contenedores o BL (uno por línea, o la tabla del correo tal cual).\nEj.: MSKU1234565   MEDUAB123456'} />
         <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
           <span className="muted">{nCnt} contenedor(es) y {lista.length - nCnt} BL detectado(s){lista.length ? ': ' + lista.slice(0, 6).join(', ') + (lista.length > 6 ? '…' : '') : ''}</span>
-          <button className="btn p" onClick={cotizar} disabled={cargando || !lista.length}>{cargando ? 'Cotizando…' : 'Cotizar'}</button>
+          <div className="row">
+            <button className="btn" onClick={limpiar} disabled={cargando || (!texto && !res.length)}
+              title="Borra los contenedores y el resultado para cotizar otros (la fecha y tu nombre se mantienen)">Limpiar</button>
+            <button className="btn p" onClick={cotizar} disabled={cargando || !lista.length}>{cargando ? 'Cotizando…' : 'Cotizar'}</button>
+          </div>
         </div>
         {aviso && <div className={`alert ${aviso.nivel}`}>{aviso.mensaje}</div>}
       </div>
@@ -213,8 +245,8 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
             <span className="muted">{items.length} contenedor(es)</span>
           </div>
           {bl && !items.every((x) => x.directa) && <SolicitadoPor bl={bl} items={items} partes={partes} usuario={usuario} onCambio={cotizar} />}
-          {items.map((x) => x.directa ? <Directa key={x.contenedor + x.directa.bl} x={x} /> : x.ok ? <Contenedor key={x.contenedor} x={x} c={calc(x)} sel={sel} setSel={setSel} cant={cant} setCant={setCant}
-            st={estado[x.contenedor]} onEmitir={() => emitir(x)} onPdf={() => descargarPdf([x])} /> : (
+          {items.map((x) => x.directa ? <Directa key={x.contenedor + x.directa.bl} x={x} /> : x.ok ? <Contenedor key={x.contenedor} x={x} c={calc(x)} sel={sel} setSel={setSel} cant={cant} setCant={setCant} mto={mto} setMto={setMto}
+            st={estado[x.contenedor]} onEmitir={() => emitir(x)} onPdf={() => descargarPdf([x])} onImo={(imo) => cambiarImo(x, imo)} /> : (
             <div className="cnt" key={x.contenedor}>
               <b className="mono">{x.contenedor}</b>{' '}
               {x.dt?.tipo_servicio && <span className={`pill ${x.dt.tipo_servicio === 'EXPO' ? 'expo' : 'tag'}`}>{x.dt.tipo_servicio === 'EXPO' ? 'EXPORTACIÓN' : 'IMPORTACIÓN'}</span>}{' '}
@@ -238,7 +270,7 @@ export default function Cotizador({ modo = 'IMPO', tarifarios = [], sugerencias 
   );
 }
 
-function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
+function Contenedor({ x, c, sel, setSel, cant, setCant, mto, setMto, st, onEmitir, onPdf, onImo }) {
   const s = x.json.servicio;
   const expo = s.operacion === 'EXPO';
   const facturada = ['FACTURADA', 'EN_REVISION'].includes(x.activa?.estado);
@@ -248,14 +280,16 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
   // Carga IMO sin clase en la data del DT: el ejecutivo elige la clase (obligatorio para emitir)
   // Elecciones obligatorias (clase IMO sin dato, rango de peso del bulto): una opción por grupo, requisito para emitir
   const ETQ = { CUADRILLA: 'cuadrilla', MONTACARGA: 'montacargas', MANIPULEO: 'movilización' };
-  const etiquetaEleccion = (g) => (g === 'IMO' ? 'Clase IMO según la DAM' : `Peso del bulto (${ETQ[g.split(':')[1]] || g})`);
+  const etiquetaEleccion = (g) => (g === 'IMO' ? 'Clase IMO según la DAM' : g === 'ESCENARIO' ? 'Escenario de precio del acuerdo' : `Peso del bulto (${ETQ[g.split(':')[1]] || g})`);
   const textoOpcion = (l) => (l.eleccion === 'IMO' ? l.concepto.replace(/^.* - /, '').replace(/ \(grupo .\)$/, '')
+    : l.eleccion === 'ESCENARIO' ? l.concepto
     : (l.concepto.match(/\(([^()]*)\)$/)?.[1] ?? l.concepto));
   const elecciones = [...new Set(c.ls.filter((l) => l.eleccion).map((l) => l.eleccion))].map((g) => {
     const ops = c.ls.filter((l) => l.eleccion === g).sort((a, b) => (a.eleccion === 'IMO' ? a.concepto.slice(-2).localeCompare(b.concepto.slice(-2)) : a.item - b.item));
     return { g, ops, elegidas: ops.filter((l) => elegido(l)) };
   });
   const faltaEleccion = elecciones.some((e) => e.elegidas.length !== 1);
+  const faltaMonto = visibles.filter((l) => l.sinMonto && !(l.tarifa > 0)).map((l) => l.concepto);
   const elegirEn = (e, item) => setSel((o) => ({ ...o, [x.contenedor]: { ...o[x.contenedor],
     ...Object.fromEntries(e.ops.map((l) => [l.item, l.item === item])) } }));
   const ocultas = c.ls.filter((l) => l.opcional && !elegido(l) && !l.eleccion);
@@ -266,7 +300,11 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
         <div><b className="mono" style={{ fontSize: 15 }}>{s.contenedor}</b>{' '}
           <span className={`pill ${expo ? 'expo' : 'tag'}`}>{expo ? 'EXPORTACIÓN' : 'IMPORTACIÓN'}</span>{' '}
           <span className="pill tag">{s.tamano}' {s.clase}</span>{' '}
-          <span className="pill tag">{s.tipo_carga}{s.clase_imo ? ' · ' + s.clase_imo : ''}</span>{' '}
+          <span className="pill tag" title={s.tipo_carga_ejecutivo ? `Marcada como IMO por ${s.tipo_carga_cambiado_por || 'el ejecutivo'} (en la data del DT: ${s.tipo_carga_origen || 'DRY'})` : 'Según la data del DT'}>
+            {s.tipo_carga}{s.clase_imo ? ' · ' + s.clase_imo : ''}{s.tipo_carga_ejecutivo ? ' (marcada por el ejecutivo)' : ''}</span>{' '}
+          {!st?.ok && !x.simulacion && (s.tipo_carga_ejecutivo
+            ? <button className="btn" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => onImo(false)}>Volver a {s.tipo_carga_origen || 'DRY'}</button>
+            : s.tipo_carga !== 'IMO' && <button className="btn" style={{ padding: '2px 8px', fontSize: 12 }} title="Si la DAM u hoja de seguridad indica carga peligrosa aunque la data del DT la registre como seca" onClick={() => onImo(true)}>Es carga IMO</button>)}{' '}
           <span className="pill tag">{s.operador_portuario}</span></div>
         <div className="tot">{montos(c.por.USD?.total, c.por.PEN?.total)}</div>
       </div>
@@ -302,8 +340,11 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
               : <span title="Automático según tarifario" style={{ color: 'var(--brand)' }}>✓</span>}</td>
             <td className="mono">{l.codigo_rubro ?? '—'}</td>
             <td className="c">{l.concepto}{l.origen !== 'TARIFARIO' && <> <span className="pill tag">{l.origen === 'MANUAL' ? 'adicional' : 'puerto'}</span></>}
-              {l.nota && l.origen === 'SERV_ADICIONAL' && <div className="muted" style={{ fontSize: 12 }}>{l.nota}</div>}</td>
-            <td className="n">{l.pct != null ? `${l.pct}%` : money(l.tarifa, l.moneda)}</td>
+              {l.nota && (l.origen === 'SERV_ADICIONAL' || l.sinMonto) && <div className="muted" style={{ fontSize: 12 }}>{l.nota}</div>}</td>
+            <td className="n">{l.sinMonto ? <input className="qty" type="number" min="0" step="0.01" placeholder="Monto" style={{ width: 90 }}
+                title="Monto según el acuerdo (USD sin IGV)" value={mto[x.contenedor]?.[l.item] ?? ''}
+                onChange={(e) => setMto((o) => ({ ...o, [x.contenedor]: { ...o[x.contenedor], [l.item]: e.target.value } }))} />
+              : l.pct != null ? `${l.pct}%` : money(l.tarifa, l.moneda)}</td>
             <td className="n">{l.origen === 'MANUAL' ? <input className="qty" type="number" min="1" step="1" value={cant[x.contenedor]?.[l.item] ?? l.cantidad}
               onChange={(e) => setCant((o) => ({ ...o, [x.contenedor]: { ...o[x.contenedor], [l.item]: e.target.value } }))} /> : Number(l.cantidad)}</td>
             <td className="n">{money(l.neto, l.moneda)}</td><td className="n">{money(l.igv, l.moneda)}</td><td className="n">{money(l.total, l.moneda)}</td>
@@ -315,7 +356,7 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
       {ocultas.length > 0 && <div className="agregar">
         <select value="" onChange={(e) => e.target.value && poner(Number(e.target.value), true)}>
           <option value="">+ Agregar adicional…</option>
-          {ocultas.map((l) => <option key={l.item} value={l.item}>{l.concepto} — {usd(l.tarifa)}{l.unidad === 'HORA' ? ' / hora' : l.unidad === 'NOCHE' ? ' / noche' : ''}</option>)}
+          {ocultas.map((l) => <option key={l.item} value={l.item}>{l.concepto} — {l.sinMonto ? 'monto a indicar' : l.unidad === 'PCT_REFACT' ? `${Number(l.tarifa)}% de lo refacturado` : l.unidad === 'PORCENTAJE' ? `${Number(l.tarifa)}% del total` : usd(l.tarifa)}{l.unidad === 'HORA' ? ' / hora' : l.unidad === 'NOCHE' ? ' / noche' : ''}</option>)}
         </select>
       </div>}
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
@@ -326,7 +367,8 @@ function Contenedor({ x, c, sel, setSel, cant, setCant, st, onEmitir, onPdf }) {
         {x.simulacion && <span className="alert alto" style={{ margin: 0 }}>Simulación: no se puede emitir</span>}
         {s.en_dt && !st?.ok && <span className="alert medio" style={{ margin: 0 }}>Exportación: se emite cuando la data del DT registre la salida al puerto</span>}
         {faltaEleccion && !st?.ok && <span className="alert alto" style={{ margin: 0 }}>Falta elegir {elecciones.filter((e) => e.elegidas.length !== 1).map((e) => etiquetaEleccion(e.g).toLowerCase()).join(' y ')} para poder emitir</span>}
-        <button className="btn p" onClick={onEmitir} disabled={bloqueada || st?.cargando || st?.ok || faltaEleccion || s.en_dt || x.simulacion}>
+        {faltaMonto.length > 0 && !st?.ok && <span className="alert alto" style={{ margin: 0 }}>Indica el monto de {faltaMonto.join(', ').toLowerCase()} para poder emitir</span>}
+        <button className="btn p" onClick={onEmitir} disabled={bloqueada || st?.cargando || st?.ok || faltaEleccion || faltaMonto.length > 0 || s.en_dt || x.simulacion}>
           {st?.cargando ? 'Emitiendo…' : st?.ok || x.activa?.estado === 'EMITIDA' ? 'Emitida' : x.activa?.estado === 'OBSERVADA' ? 'Emitir corrección' : 'Emitir a facturación'}</button>
       </div>
     </div>

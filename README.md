@@ -127,12 +127,15 @@ flowchart LR
 
 ### La demo pública
 
-La demo usa su propia base con **datos ficticios**: 14 acuerdos comerciales (clientes y agencias de aduana), 24 tarifarios, más de 60 clientes y unos 780 contenedores de importación y exportación, más carga suelta, transporte y liquidaciones ya emitidas y facturadas.
+La demo usa su propia base con **datos ficticios**: 38 tarifarios de acuerdos comerciales (clientes y agencias de aduana), más de 70 clientes y unos 1,300 contenedores de importación y exportación, más carga suelta, movilizaciones, servicios adicionales, transporte y liquidaciones ya emitidas y facturadas.
 
 **Qué puedes hacer:**
 - Cotizar **hasta 3 contenedores por consulta** (pega contenedores o BL, o usa uno de los ejemplos que propone la pantalla).
-- Recorrer todas las pantallas cambiando el perfil en la barra lateral: **Ejecutivo** (cotiza), **Facturación** (bandeja, prefactura, factura con XML), **Supervisor** (tarifarios, ficha de acuerdo, integración).
+- Recorrer todas las pantallas cambiando el perfil en la barra lateral: **Ejecutivo** (cotiza), **Facturación** (bandeja, prefactura, factura con XML), **Comercial** (acuerdos y propuesta en PDF), **Supervisor** (tarifarios, ficha de acuerdo, integración).
 - Simular la liquidación mensual de carga suelta y el uso de área, y descargar el PDF de una liquidación.
+- Ver cómo el sistema pide elegir el **escenario de precio** cuando un acuerdo tiene más de una tarifa posible, y cómo avisa los conceptos que aún no tienen monto.
+- Usar **Limpiar** para empezar otra consulta, y ver la opción del ejecutivo para marcar un contenedor como **carga IMO** (en la demo solo muestra el aviso).
+- Con el perfil **Comercial**: revisar los acuerdos, su ficha y descargar la **propuesta comercial en PDF**.
 
 **Qué no se puede hacer:** nada se guarda. La demo es **de solo lectura**: emitir, facturar, cargar datas o tarifarios muestra un aviso y no cambia nada.
 

@@ -29,7 +29,7 @@ export default async function Tarifario() {
               <span className="muted">Vigente desde {fecha(t.vigente_desde)}{t.vigente_hasta ? ' hasta ' + fecha(t.vigente_hasta) : ''} · {t.dias_libres} días libres</span></div>
             <p className="muted" style={{ marginTop: 0 }}>Código {t.codigo} · RUC {t.ruc ?? 'pendiente'}{t.documento ? ' · ' + t.documento : ''}
               {t.cargado_por ? ' · cargado por ' + t.cargado_por : ''}{t.archivo ? ' desde ' + t.archivo : ''}
-              {' · '}<a href={`/api/tarifario/${t.id}/ficha`}>Descargar ficha</a></p>
+              {' · '}<a href={`/api/tarifario/${t.id}/ficha`}>Descargar ficha</a>{' · '}<a href={`/api/comercial/${t.id}/pdf`} target="_blank" rel="noreferrer">Propuesta en PDF</a></p>
             {t.notas && <p className="muted" style={{ marginTop: -6, fontSize: 12 }}>{t.notas}</p>}
             {t.operacion === 'CARGA_SUELTA' && <div className="tw" style={{ marginBottom: 12 }}>
               <b>Almacenaje mensual de carga en almacén</b> <span className="muted">(los periodos se reinician cada mes; umbral {Number(t.umbral_kg).toLocaleString('es-PE')} kg)</span>
